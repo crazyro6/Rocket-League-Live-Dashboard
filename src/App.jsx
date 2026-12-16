@@ -116,6 +116,7 @@ function App() {
   }, [])
   // Timestamp until which tracker.gg is rate-limiting us (0 = fine).
   const [trackerLimitedUntil, setTrackerLimitedUntil] = useState(0)
+  const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
   // Playlist shown in the rank cards: the one auto-detected from the player
   // count, unless the user picked another tab for this match.
   const [detectedPlaylistId, setDetectedPlaylistId] = useState(null)
@@ -224,6 +225,7 @@ function App() {
     // --- Main-user MMR session tracking ---
     let mainUserIdentifier = ''
     let mainUserPlatform = ''
+    let mainUserName = ''
     // Seed the playlist from the restored session so a refresh keeps tracking
     // the same one (and post-refresh polls know which MMR to read).
     let activePlaylistId = bootSession?.mmrActivePlaylist ?? null
@@ -291,6 +293,7 @@ function App() {
       if (muPlatform && muIdentifier) {
         mainUserPlatform = muPlatform
         mainUserIdentifier = muIdentifier
+        mainUserName = mePlayer.Name || ''
       }
 
       const team = teamForPrimaryId(players, me)
@@ -322,10 +325,14 @@ function App() {
 
     // -> { profile } on success, else { status, retryAfter? }. The proxy owns
     // caching/queueing/backoff; a 429 means tracker.gg is rate-limiting us.
-    const fetchTrackerProfile = async (playerName, platform, fresh = false) => {
+    // primaryId + name are what Prime needs when the proxy has a token for it.
+    const fetchTrackerProfile = async (playerName, platform, primaryId, name, fresh = false) => {
       if (DEMO) return { profile: demoProfile(playerName) }
       try {
-        const res = await fetch(`/tracker/${platform}/${encodeURIComponent(playerName)}${fresh ? '?fresh=1' : ''}`)
+        const query = new URLSearchParams({ id: primaryId, name, ...(fresh && { fresh: '1' }) })
+        const res = await fetch(`/tracker/${platform}/${encodeURIComponent(playerName)}?${query}`)
+        // Only Prime answers these: bad token, expired grant or unlinked account.
+        if (isMounted) setPrimeError([401, 403, 409].includes(res.status) ? (await res.clone().json().catch(() => ({}))).error || `HTTP ${res.status}` : '')
         if (res.ok) {
           if (isMounted) setTrackerLimitedUntil(0)
           return { profile: await res.json(), cached: res.headers.get('X-Tracker-Cache') !== 'miss' }
@@ -506,7 +513,7 @@ function App() {
         return
       }
       if (!mainUserIdentifier || !mainUserPlatform || activePlaylistId == null) return
-      const { profile } = await fetchTrackerProfile(mainUserIdentifier, mainUserPlatform, true)
+      const { profile } = await fetchTrackerProfile(mainUserIdentifier, mainUserPlatform, trackedPlayerPrimaryId, mainUserName, true)
       if (!isMounted || !profile) return
       if (trackedPlayerPrimaryId) {
         setTrackerProfiles((prev) => ({ ...prev, [trackedPlayerPrimaryId]: profile }))
@@ -842,7 +849,7 @@ function App() {
                     trackerInflight.add(pid)
                     // My own lookup is always fresh: it sets the MMR baseline for the session
                     // graph and per-match deltas, so a stale cached value would skew them.
-                    fetchTrackerProfile(identifier, platform, pid === trackedPlayerPrimaryId).then(({ profile, cached, status, retryAfter }) => {
+                    fetchTrackerProfile(identifier, platform, pid, player.Name || '', pid === trackedPlayerPrimaryId).then(({ profile, cached, status, retryAfter }) => {
                       trackerInflight.delete(pid)
                       // Cache hits never touched tracker.gg, so they need no spacing.
                       trackerGate = Date.now() + (status === 429 && retryAfter ? (retryAfter + 2) * 1000 : cached ? 0 : TRACKER_SPACING_MS)
@@ -1020,6 +1027,7 @@ function App() {
       </header>
 
       {error && <div className="notice error" role="alert">{error}</div>}
+      {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (
         <div className="notice warn" role="status">
           {t('notice.limited', { mins: limitedMins })}

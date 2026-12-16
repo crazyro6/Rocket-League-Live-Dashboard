@@ -5,6 +5,7 @@ import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { getPrimeProfile } from './prime.js'
 
 const API_HOST = '127.0.0.1'
 const API_PORT = 49123
@@ -14,6 +15,10 @@ const PROXY_PORT = Number(process.env.PORT) || 3001
 // single process on http://localhost:3001 — no Vite dev server needed.
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DIST_DIR = path.join(__dirname, 'dist')
+
+// Con PRIME_API_TOKEN (en .env.local) los rangos salen de Prime; sin él, de tracker.gg.
+try { process.loadEnvFile(path.join(__dirname, '.env.local')) } catch { /* sin .env.local */ }
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -323,7 +328,9 @@ const server = http.createServer((req, res) => {
     let identifier = ''
     try { identifier = parts[2] ? decodeURIComponent(parts[2]) : '' } catch { /* malformed % in a name */ }
     const platform = TRACKER_PLATFORM_MAP[rawPlatform]
-    const fresh = new URLSearchParams(query).get('fresh') === '1'
+    const params = new URLSearchParams(query)
+    const fresh = params.get('fresh') === '1'
+    const primaryId = params.get('id')
     const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }
 
     if (!platform || !identifier) {
@@ -332,13 +339,16 @@ const server = http.createServer((req, res) => {
       return
     }
 
-    getTracker(platform, identifier, fresh)
+    const lookup = process.env.PRIME_API_TOKEN && primaryId
+      ? getPrimeProfile(primaryId, params.get('name') || identifier).then((data) => ({ data, cache: 'prime' }))
+      : getTracker(platform, identifier, fresh)
+    lookup
       .then(({ data, cache: c }) => {
         res.writeHead(200, { ...headers, 'X-Tracker-Cache': c })
         res.end(JSON.stringify(data))
       })
       .catch((err) => {
-        console.error(`[TRACKER] ${platform}/${identifier}: ${err.message}`)
+        console.error(`[RANKS] ${platform}/${identifier}: ${err.message}`)
         res.writeHead(err.status || 500, headers)
         res.end(JSON.stringify({ error: err.message, retryAfter: err.retryAfter }))
       })

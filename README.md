@@ -51,6 +51,23 @@ Funciona como **un solo proceso** (Node sirve la app ya compilada) y se puede
 
 ---
 
+## Rangos con Prime (opcional)
+
+tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
+[Prime](https://prime.rocketplanet.gg/access) los rangos salen de ahí:
+
+1. En la página de tu cuenta de Prime pulsa **Copy token**.
+2. Crea un archivo `.env.local` en la raíz del proyecto con esta línea:
+   `PRIME_API_TOKEN=tu_token`
+3. Reinicia el servidor.
+
+El token es privado: `.env.local` está en `.gitignore` y solo lo lee `proxy.js`. El
+acceso caduca (normalmente al mes); cuando pase, el panel muestra un aviso. Prime no da
+las estadísticas de carrera (victorias, goles, % de tiros), así que esa línea no sale.
+Sin token, todo sigue funcionando con tracker.gg.
+
+---
+
 ## Activar la Stats API en Rocket League
 
 1. Antes de abrir el juego, edita:
@@ -117,7 +134,7 @@ levantado, solo abre la app en vez de arrancar otro.
     navegador como un stream HTTP.
   - En `/tracker/<plataforma>/<id>` consulta la API interna de tracker.gg (vía `curl`
     del sistema, para esquivar el filtrado por *fingerprint* TLS) y devuelve el perfil
-    (rango/MMR/stats).
+    (rango/MMR/stats). Con `PRIME_API_TOKEN` usa Prime en su lugar (`prime.js`).
   - El resto de rutas sirven la app compilada de `dist/` (con *fallback* SPA).
 - La app React parsea los mensajes JSON del stream y actualiza la interfaz en vivo
   (eventos: `UpdateState`, `GoalScored`, `StatfeedEvent`, `MatchEnded`,
