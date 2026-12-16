@@ -15,12 +15,12 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion', 'G
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
-async function query(service, body) {
+async function query(service, body, timeout = TIMEOUT_MS) {
   const res = await fetch(`${BASE}/${service}`, {
     method: 'QUERY',
     headers: { Authorization: `Bearer ${process.env.PRIME_API_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   })
   const json = await res.json().catch(() => null)
   const type = json?.Error?.Type
@@ -73,10 +73,44 @@ export function toProfile(skills) {
   }
 }
 
+// Totales de carrera (victorias, goles, % de tiros). Las rutas que los dan juntos
+// (GetStatLeaderboardValuesFor*) devuelven HTTP 500, así que se piden uno a uno.
+// Se guardan un rato para no repetirlos en cada sondeo de MMR. Son un extra: si
+// fallan, el rango sale igual.
+const CAREER_TTL = 10 * 60 * 1000
+const careers = new Map()
+async function getCareer(playerId) {
+  const hit = careers.get(playerId)
+  if (hit && Date.now() - hit.at < CAREER_TTL) return hit.segments
+  try {
+    const [wins, goals, shots] = await Promise.all(['Wins', 'Goals', 'Shots'].map(async (Stat) => {
+      const r = await query('Stats/GetStatLeaderboardValueForUser', { PlayerID: playerId, Stat }, 5000)
+      return r.bHasValue ? Number(r.Value) : null // Value llega como texto
+    }))
+    const show = (n) => ({ displayValue: n?.toLocaleString('en-US') })
+    const segments = [{
+      type: 'overview',
+      stats: {
+        wins: show(wins),
+        goals: show(goals),
+        goalShotRatio: { displayValue: goals != null && shots ? ((goals / shots) * 100).toFixed(1) : undefined },
+      },
+    }]
+    careers.set(playerId, { at: Date.now(), segments })
+    return segments
+  } catch (err) {
+    console.warn(`[PRIME] career stats: ${err.message}`)
+    return hit?.segments ?? []
+  }
+}
+
 export async function getPrimeProfile(primaryId, name) {
   const playerId = await toPlayerId(primaryId, name)
-  const { Skills = [] } = await query('Skills/GetPlayerSkill', { PlayerID: playerId })
+  const [{ Skills = [] }, career] = await Promise.all([
+    query('Skills/GetPlayerSkill', { PlayerID: playerId }),
+    getCareer(playerId),
+  ])
   // Vacío con un ID de plataforma = Prime no lo conoce, no "sin rango".
   if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')
-  return toProfile(Skills)
+  return { segments: [...toProfile(Skills).segments, ...career] }
 }

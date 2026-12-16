@@ -62,8 +62,7 @@ tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
 3. Reinicia el servidor.
 
 El token es privado: `.env.local` está en `.gitignore` y solo lo lee `proxy.js`. El
-acceso caduca (normalmente al mes); cuando pase, el panel muestra un aviso. Prime no da
-las estadísticas de carrera (victorias, goles, % de tiros), así que esa línea no sale.
+acceso caduca (normalmente al mes); cuando pase, el panel muestra un aviso.
 Sin token, todo sigue funcionando con tracker.gg.
 
 ---

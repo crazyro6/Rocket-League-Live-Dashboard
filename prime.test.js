@@ -8,11 +8,14 @@ const reply = (routes) => {
   calls.length = 0
   globalThis.fetch = async (url, opts) => {
     const service = new URL(url).pathname.slice(1)
-    calls.push([service, JSON.parse(opts.body)])
-    const [status, body] = routes[service]
+    const req = JSON.parse(opts.body)
+    calls.push([service, req])
+    const route = routes[service] ?? [500, {}]
+    const [status, body] = typeof route === 'function' ? route(req) : route
     return new Response(JSON.stringify(body), { status })
   }
 }
+const skillCall = () => calls.findLast(([s]) => s === 'Skills/GetPlayerSkill')[1]
 const skill = { Playlist: 11, Tier: 16, Division: 2, MMR: 51.75 }
 const ok = [200, { Result: { Skills: [skill] } }]
 
@@ -30,17 +33,29 @@ test('Epic players go straight to the skill lookup', async () => {
   reply({ 'Skills/GetPlayerSkill': ok })
   const p = await getPrimeProfile('Epic|abc|0', 'x')
   assert.equal(p.segments[0].attributes.playlistId, 11)
-  assert.deepEqual(calls, [['Skills/GetPlayerSkill', { PlayerID: 'Epic|abc|0' }]])
+  assert.deepEqual(calls[0], ['Skills/GetPlayerSkill', { PlayerID: 'Epic|abc|0' }])
+  assert.equal(p.segments.length, 1) // career stats failed (500): the rank still shows
+})
+
+test('career stats are added once and reused by the MMR polling', async () => {
+  const values = { Wins: '3272', Goals: '9048', Shots: '19126' }
+  reply({ 'Skills/GetPlayerSkill': ok, 'Stats/GetStatLeaderboardValueForUser': ({ Stat }) => [200, { Result: { bHasValue: true, Value: values[Stat] } }] })
+  for (let i = 0; i < 2; i++) {
+    const p = await getPrimeProfile('Epic|career|0', 'x')
+    const { wins, goals, goalShotRatio } = p.segments.find((s) => s.type === 'overview').stats
+    assert.deepEqual([wins, goals, goalShotRatio].map((s) => s.displayValue), ['3,272', '9,048', '47.3'])
+  }
+  assert.equal(calls.length, 2 + 3)
 })
 
 test('other platforms resolve by linked ID, never by name alone', async () => {
   const user = (AccountID, steam) => ({ AccountID, LinkedAccounts: [{ IdentityProvider: 'Steam', AccountID: steam }] })
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [user('wrong', '1'), user('right', '2')] } }], 'Skills/GetPlayerSkill': ok })
   await getPrimeProfile('Steam|2|0', 'Same')
-  assert.deepEqual(calls[1][1], { PlayerID: 'Epic|right|0' })
+  assert.deepEqual(skillCall(), { PlayerID: 'Epic|right|0' })
   // Not in the search results: ask by platform ID; an empty answer is "not found".
   await getPrimeProfile('Steam|3|0', 'Same')
-  assert.deepEqual(calls.at(-1)[1], { PlayerID: 'Steam|3|0' })
+  assert.deepEqual(skillCall(), { PlayerID: 'Steam|3|0' })
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [] } }], 'Skills/GetPlayerSkill': [200, { Result: { Skills: [] } }] })
   await assert.rejects(getPrimeProfile('Steam|3|0', 'Same'), { status: 404 })
 })
