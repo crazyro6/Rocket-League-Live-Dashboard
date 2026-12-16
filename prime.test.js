@@ -38,6 +38,10 @@ test('other platforms resolve by linked ID, never by name alone', async () => {
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [user('wrong', '1'), user('right', '2')] } }], 'Skills/GetPlayerSkill': ok })
   await getPrimeProfile('Steam|2|0', 'Same')
   assert.deepEqual(calls[1][1], { PlayerID: 'Epic|right|0' })
+  // Not in the search results: ask by platform ID; an empty answer is "not found".
+  await getPrimeProfile('Steam|3|0', 'Same')
+  assert.deepEqual(calls.at(-1)[1], { PlayerID: 'Steam|3|0' })
+  reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [] } }], 'Skills/GetPlayerSkill': [200, { Result: { Skills: [] } }] })
   await assert.rejects(getPrimeProfile('Steam|3|0', 'Same'), { status: 404 })
 })
 

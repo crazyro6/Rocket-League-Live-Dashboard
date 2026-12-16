@@ -34,20 +34,21 @@ async function query(service, body) {
 
 // Los rangos viven en la cuenta de Epic. Para otras plataformas se busca por
 // nombre y solo se acepta la cuenta cuyo ID enlazado coincide, para no enseñar
-// el rango de otra persona que se llame igual.
-const epicIds = new Map()
-async function toEpicId(primaryId, name) {
+// el rango de otra persona que se llame igual. La búsqueda da 100 resultados como
+// mucho: si no aparece, se prueba el ID de la plataforma (en PS4 suele responder).
+const playerIds = new Map()
+async function toPlayerId(primaryId, name) {
   const [rawPlatform, id] = primaryId.split('|')
   const platform = PLATFORMS[rawPlatform.toLowerCase()]
   if (!platform || !id) throw fail(400, 'Invalid PrimaryId')
-  if (platform === 'Epic') return id
-  if (!epicIds.has(primaryId)) {
+  if (platform === 'Epic') return `Epic|${id}|0`
+  if (!playerIds.has(primaryId)) {
     const { Users = [] } = await query('Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
     const user = Users.find((u) => u.LinkedAccounts?.some((a) => a.IdentityProvider === platform && a.AccountID === id))
-    if (!user) throw fail(404, 'Player not found on Prime')
-    epicIds.set(primaryId, user.AccountID)
+    if (!user) return `${platform}|${id}|0`
+    playerIds.set(primaryId, `Epic|${user.AccountID}|0`)
   }
-  return epicIds.get(primaryId)
+  return playerIds.get(primaryId)
 }
 
 function tierName(tier) {
@@ -73,7 +74,9 @@ export function toProfile(skills) {
 }
 
 export async function getPrimeProfile(primaryId, name) {
-  const id = await toEpicId(primaryId, name)
-  const { Skills = [] } = await query('Skills/GetPlayerSkill', { PlayerID: `Epic|${id}|0` })
+  const playerId = await toPlayerId(primaryId, name)
+  const { Skills = [] } = await query('Skills/GetPlayerSkill', { PlayerID: playerId })
+  // Vacío con un ID de plataforma = Prime no lo conoce, no "sin rango".
+  if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')
   return toProfile(Skills)
 }
