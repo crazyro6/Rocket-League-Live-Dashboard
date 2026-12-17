@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { t, getLang } from '../i18n'
 
 const PLATFORM_LABEL = { epic: 'Epic', steam: 'Steam', psn: 'PSN', playstation: 'PSN', ps4: 'PSN', ps5: 'PSN', xbox: 'Xbox', xboxone: 'Xbox', xbl: 'Xbox', switch: 'Switch', nintendo: 'Switch' }
 
@@ -14,7 +14,7 @@ const num = (v) => (typeof v === 'number' ? v : 0)
 // One card per player: live match stats + tracker.gg rank, merged (they used to
 // be two separate panels repeating every player).
 // profile: undefined = loading, null = not on tracker.gg, object = loaded.
-export default function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, limited, isBot }) {
+export default function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, limited, isBot, now }) {
   const team = player.TeamNum === 0 ? 'blue' : 'orange'
   const seg = profile?.segments?.find((s) => s.type === 'playlist' && s.attributes?.playlistId === playlistId)
   const tier = seg?.stats?.tier?.metadata?.name
@@ -29,6 +29,11 @@ export default function PlayerCard({ player, profile, playlistId, isMe, onSelect
     : seg?.stats?.tier?.metadata?.iconUrl
   const career = profile?.segments?.find((s) => s.type === 'overview')?.stats
   const boost = Math.max(0, Math.min(100, Math.round(num(player.Boost))))
+
+  // Data older than this came from the proxy cache (tracker.gg unreachable): show its time.
+  const asOf = profile?._at && now - profile._at > 10 * 60 * 1000
+    ? new Date(profile._at).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' })
+    : ''
 
   let rankText
   if (isBot) rankText = t('card.bot')
@@ -58,6 +63,7 @@ export default function PlayerCard({ player, profile, playlistId, isMe, onSelect
         <div className={`pcard-rankline ${profile === undefined || profile === null || isBot ? 'muted' : ''}`}>
           <span className="pcard-tier">{rankText}</span>
           {division && <span className="pcard-div">{division}</span>}
+          {asOf && <span className="pcard-asof">{t('card.asOf', { time: asOf })}</span>}
           {mmr != null && <span className="pcard-mmr">{mmr}</span>}
         </div>
         {showBoost && (

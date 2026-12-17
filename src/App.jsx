@@ -327,8 +327,11 @@ function App() {
       try {
         const res = await fetch(`/tracker/${platform}/${encodeURIComponent(playerName)}${fresh ? '?fresh=1' : ''}`)
         if (res.ok) {
-          if (isMounted) setTrackerLimitedUntil(0)
-          return { profile: await res.json(), cached: res.headers.get('X-Tracker-Cache') !== 'miss' }
+          const cache = res.headers.get('X-Tracker-Cache')
+          // 'stale' means tracker.gg refused and the proxy fell back to old data: still blocked.
+          if (isMounted) setTrackerLimitedUntil(cache === 'stale' ? Date.now() + (Number(res.headers.get('X-Tracker-Retry-After')) || 60) * 1000 : 0)
+          const at = Number(res.headers.get('X-Tracker-At')) || Date.now()
+          return { profile: { ...(await res.json()), _at: at }, cached: cache !== 'miss' }
         }
         const body = await res.json().catch(() => ({}))
         if (res.status === 429 && isMounted) {
@@ -978,6 +981,7 @@ function App() {
             onSelectMe={handleSelectMe}
             showBoost={boostTeam != null && p.TeamNum === boostTeam}
             limited={limited}
+            now={now}
             isBot={!p.PrimaryId || /^unknown\|/i.test(p.PrimaryId) || p.PrimaryId.split('|')[1] === '0'}
           />
         ))}

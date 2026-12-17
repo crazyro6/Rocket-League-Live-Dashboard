@@ -147,8 +147,8 @@ const CACHE_TTL = 15 * 60 * 1000   // normal lookups
 const FRESH_TTL = 45 * 1000        // ?fresh=1 (post-match MMR polling)
 const NOTFOUND_TTL = 10 * 60 * 1000
 const SPACING_MS = 1500            // gap between upstream calls
-const COOLDOWN_BASE = 60 * 1000
-const COOLDOWN_MAX = 5 * 60 * 1000
+const COOLDOWN_BASE = 20 * 1000
+const COOLDOWN_MAX = 60 * 1000 // a long block made us try ~once per 10 min and miss short windows
 
 const cache = new Map()
 try {
@@ -176,7 +176,7 @@ function limitedError() {
   return err
 }
 
-// -> { data, cache: 'hit' | 'stale' | 'miss' }. Rejects with .status (+ .retryAfter).
+// -> { data, cache: 'hit' | 'stale' | 'miss', at, retryAfter? }. Rejects with .status (+ .retryAfter).
 function getTracker(platform, identifier, fresh) {
   const key = `${platform}/${identifier.toLowerCase()}`
   const hit = cache.get(key)
@@ -186,9 +186,10 @@ function getTracker(platform, identifier, fresh) {
     if (hit.data === null) {
       return Promise.reject(Object.assign(new Error('Player not found on tracker.gg'), { status: 404 }))
     }
-    return Promise.resolve({ data: hit.data, cache: 'hit' })
+    return Promise.resolve({ data: hit.data, cache: 'hit', at: hit.at })
   }
-  const stale = () => (hit && hit.data !== null ? { data: hit.data, cache: 'stale' } : null)
+  // Stale = blocked upstream; say how long until we try again.
+  const stale = () => (hit && hit.data !== null ? { data: hit.data, cache: 'stale', at: hit.at, retryAfter: Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000)) } : null)
   if (Date.now() < cooldownUntil) {
     return stale() ? Promise.resolve(stale()) : Promise.reject(limitedError())
   }
@@ -205,7 +206,7 @@ function getTracker(platform, identifier, fresh) {
       cooldownStep = 0
       cache.set(key, { at: Date.now(), data })
       saveCache()
-      return { data, cache: 'miss' }
+      return { data, cache: 'miss', at: Date.now() }
     } catch (err) {
       if (err.status === 404) {
         cache.set(key, { at: Date.now(), data: null })
@@ -333,8 +334,8 @@ const server = http.createServer((req, res) => {
     }
 
     getTracker(platform, identifier, fresh)
-      .then(({ data, cache: c }) => {
-        res.writeHead(200, { ...headers, 'X-Tracker-Cache': c })
+      .then(({ data, cache: c, at, retryAfter }) => {
+        res.writeHead(200, { ...headers, 'X-Tracker-Cache': c, 'X-Tracker-At': String(at), ...(retryAfter ? { 'X-Tracker-Retry-After': String(retryAfter) } : {}) })
         res.end(JSON.stringify(data))
       })
       .catch((err) => {

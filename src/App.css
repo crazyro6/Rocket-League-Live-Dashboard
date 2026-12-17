@@ -183,3 +183,4 @@ button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent
   .me-btn { min-height: 32px; padding: 0 12px; }
   .sb-score { font-size: 52px; }
 }
+.pcard-asof { font-size: 11px; color: #fcd34d; }
