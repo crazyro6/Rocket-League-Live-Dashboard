@@ -746,7 +746,10 @@ function App() {
 
               if (message.Event === 'MatchDestroyed') {
                 const matchKey = message.Data?.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || 'no-guid'
-                const hadStarted = roundStarted || peakKnownBlueScore > 0 || peakKnownOrangeScore > 0
+                // Copied now: the history update runs later, after the reset below zeroes the peaks.
+                const blueScore = peakKnownBlueScore
+                const orangeScore = peakKnownOrangeScore
+                const hadStarted = roundStarted || blueScore > 0 || orangeScore > 0
 
                 // Resolve my team from the last snapshot, falling back to the
                 // running trackedTeamNum.
@@ -756,7 +759,7 @@ function App() {
                 const canResolvePlayerTeam = myTeam === 0 || myTeam === 1
 
                 if (!matchOutcomeRecorded && hadStarted && canResolvePlayerTeam && hadOpposingTeams) {
-                  const signature = `${matchKey}|destroyed|${peakKnownBlueScore}|${peakKnownOrangeScore}`
+                  const signature = `${matchKey}|destroyed|${blueScore}|${orangeScore}`
                   if (signature !== lastMatchSignature) {
                     lastMatchSignature = signature
                     const winner = teamLeftStanding(snapPlayers) ?? lastKnownWinnerTeamNum
@@ -765,10 +768,10 @@ function App() {
                     if (isMounted) {
                       setSessionHistory((prev) => [
                         {
-                          id: `${Date.now()}-destroyed-${peakKnownBlueScore}-${peakKnownOrangeScore}`,
+                          id: `${Date.now()}-destroyed-${blueScore}-${orangeScore}`,
                           time: new Date().toLocaleTimeString(),
-                          blueScore: peakKnownBlueScore,
-                          orangeScore: peakKnownOrangeScore,
+                          blueScore,
+                          orangeScore,
                           result,
                           playlistId: activePlaylistId,
                           mmrDelta: null,
@@ -781,7 +784,7 @@ function App() {
                     // Watch for the post-match MMR update (~1 min later)
                     bumpMmrPolling(6 * 60 * 1000)
 
-                    addDebugInfo(`Match destroyed early: counted as ${result === 'W' ? 'win' : 'loss'} (${peakKnownBlueScore}-${peakKnownOrangeScore})`)
+                    addDebugInfo(`Match destroyed early: counted as ${result === 'W' ? 'win' : 'loss'} (${blueScore}-${orangeScore})`)
                   }
                 }
 
