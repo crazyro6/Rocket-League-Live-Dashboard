@@ -1,0 +1,18 @@
+[package]
+name = "rl-match-pulse"
+version = "0.1.0"
+description = "Rocket League live dashboard"
+edition = "2024"
+
+[lib]
+name = "app_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-http = "2"
+tauri-plugin-opener = "2"

@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getPrimeProfile, toProfile } from './prime.js'
 
+const api = { token: 't' }
+
 const calls = []
 const reply = (routes) => {
   calls.length = 0
@@ -31,7 +33,7 @@ test('tiers, divisions and MMR', () => {
 
 test('Epic players go straight to the skill lookup', async () => {
   reply({ 'Skills/GetPlayerSkill': ok })
-  const p = await getPrimeProfile('Epic|abc|0', 'x')
+  const p = await getPrimeProfile('Epic|abc|0', 'x', api)
   assert.equal(p.segments[0].attributes.playlistId, 11)
   assert.deepEqual(calls[0], ['Skills/GetPlayerSkill', { PlayerID: 'Epic|abc|0' }])
   assert.equal(p.segments.length, 1) // career stats failed (500): the rank still shows
@@ -41,7 +43,7 @@ test('career stats are added once and reused by the MMR polling', async () => {
   const values = { Wins: '3272', Goals: '9048', Shots: '19126' }
   reply({ 'Skills/GetPlayerSkill': ok, 'Stats/GetStatLeaderboardValueForUser': ({ Stat }) => [200, { Result: { bHasValue: true, Value: values[Stat] } }] })
   for (let i = 0; i < 2; i++) {
-    const p = await getPrimeProfile('Epic|career|0', 'x')
+    const p = await getPrimeProfile('Epic|career|0', 'x', api)
     const { wins, goals, goalShotRatio } = p.segments.find((s) => s.type === 'overview').stats
     assert.deepEqual([wins, goals, goalShotRatio].map((s) => s.displayValue), ['3,272', '9,048', '47.3'])
   }
@@ -51,19 +53,19 @@ test('career stats are added once and reused by the MMR polling', async () => {
 test('other platforms resolve by linked ID, never by name alone', async () => {
   const user = (AccountID, steam) => ({ AccountID, LinkedAccounts: [{ IdentityProvider: 'Steam', AccountID: steam }] })
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [user('wrong', '1'), user('right', '2')] } }], 'Skills/GetPlayerSkill': ok })
-  await getPrimeProfile('Steam|2|0', 'Same')
+  await getPrimeProfile('Steam|2|0', 'Same', api)
   assert.deepEqual(skillCall(), { PlayerID: 'Epic|right|0' })
   // Not in the search results: ask by platform ID; an empty answer is "not found".
-  await getPrimeProfile('Steam|3|0', 'Same')
+  await getPrimeProfile('Steam|3|0', 'Same', api)
   assert.deepEqual(skillCall(), { PlayerID: 'Steam|3|0' })
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [] } }], 'Skills/GetPlayerSkill': [200, { Result: { Skills: [] } }] })
-  await assert.rejects(getPrimeProfile('Steam|3|0', 'Same'), { status: 404 })
+  await assert.rejects(getPrimeProfile('Steam|3|0', 'Same', api), { status: 404 })
 })
 
 test('errors keep a useful status, also inside HTTP 200', async () => {
   const err = (Type) => ({ Error: { Type, Message: '' } })
   for (const [http, type, status] of [[200, 'InvalidPlayer', 404], [200, 'TimedOut', 502], [403, 'AccessExpired', 403], [429, 'X', 502]]) {
     reply({ 'Skills/GetPlayerSkill': [http, err(type)] })
-    await assert.rejects(getPrimeProfile('Epic|abc|0', 'x'), { status })
+    await assert.rejects(getPrimeProfile('Epic|abc|0', 'x', api), { status })
   }
 })

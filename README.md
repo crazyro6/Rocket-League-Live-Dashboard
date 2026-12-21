@@ -1,11 +1,12 @@
 # Rocket League — Panel en vivo
 
-Dashboard web local y en tiempo real para Rocket League. Lee la **Stats API** que el
-juego expone en tu PC (`127.0.0.1:49123`) y muestra la partida en vivo: marcador,
-jugadores, rangos/MMR, historial de la sesión, evolución de MMR y un feed de eventos.
+App de escritorio para Windows, en tiempo real, para Rocket League. Lee la **Stats
+API** que el juego expone en tu PC (`127.0.0.1:49123`) y muestra la partida en vivo:
+marcador, jugadores, rangos/MMR, historial de la sesión, evolución de MMR y un feed de
+eventos.
 
-Funciona como **un solo proceso** (Node sirve la app ya compilada) y se puede
-**instalar como app (PWA)** y **arrancar solo al encender el PC**.
+Está hecha con **Tauri**: un instalador de unos 4 MB que usa el WebView2 de Windows.
+No hace falta Node ni ningún servidor para usarla.
 
 ---
 
@@ -17,12 +18,13 @@ Funciona como **un solo proceso** (Node sirve la app ya compilada) y se puede
   - El boost del **equipo rival no se muestra** mientras juegas: la API solo envía
     ese dato de tu propio equipo (campo *spectator*), así que se oculta en vez de
     mostrar un "0" falso.
-- **Panel de rango/MMR por jugador** de toda la partida, con datos al día de
-  tracker.gg: tier, división y MMR. Un único **toggle global 1v1 / 2v2 / 3v3** cambia
+- **Panel de rango/MMR por jugador** de toda la partida, con datos de Prime (o de
+  tracker.gg sin token): tier, división, MMR y victorias/goles/% de tiros. Un único **toggle global 1v1 / 2v2 / 3v3** cambia
   el modo mostrado para todos a la vez.
 - **Detección fiable de victorias/derrotas**:
-  - El ganador se decide por el **marcador final** (en RL gana siempre quien marca
-    más goles; no hay empates).
+  - El ganador se decide por el **marcador final** (en RL no hay empates), salvo que
+    el equipo rival entero abandone: entonces gana el que queda. En clasificatorias,
+    el cambio de MMR tiene la última palabra (si sube, fue victoria).
   - "Tú" se identifica por **votación de cámara** (el objetivo de la cámara durante
     la sesión casi siempre eres tú), con **override manual**: haz clic en tu tarjeta
     para marcarte con el badge **YOU** (se guarda y persiste).
@@ -44,9 +46,9 @@ Funciona como **un solo proceso** (Node sirve la app ya compilada) y se puede
 
 ## Requisitos
 
-- **Node.js** (LTS recomendado): https://nodejs.org
-- **Stats API de Rocket League** activada en `127.0.0.1:49123`
-- Windows con `curl` en el PATH (viene de serie en Windows 10/11). Se usa para
+- Windows 10/11 (WebView2 viene de serie).
+- **Stats API de Rocket League** activada en `127.0.0.1:49123`.
+- Sin token de Prime: `curl` en el PATH (viene de serie en Windows 10/11), para
   consultar tracker.gg sorteando su protección anti-bots.
 
 ---
@@ -56,14 +58,14 @@ Funciona como **un solo proceso** (Node sirve la app ya compilada) y se puede
 tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
 [Prime](https://prime.rocketplanet.gg/access) los rangos salen de ahí:
 
-1. En la página de tu cuenta de Prime pulsa **Copy token**.
-2. Crea un archivo `.env.local` en la raíz del proyecto con esta línea:
-   `PRIME_API_TOKEN=tu_token`
-3. Reinicia el servidor.
+1. **Usa una cuenta secundaria de Epic** con Rocket League (es gratis). Prime entra
+   en el juego con la cuenta del token: con tu cuenta principal te echaría de la
+   partida ("se detectó un ingreso duplicado").
+2. En la página de tu cuenta de Prime pulsa **Copy token**.
+3. En la app, pulsa **Prime**, pega el token y **Guardar**.
 
-El token es privado: `.env.local` está en `.gitignore` y solo lo lee `proxy.js`. El
-acceso caduca (normalmente al mes); cuando pase, el panel muestra un aviso.
-Sin token, todo sigue funcionando con tracker.gg.
+El token se guarda solo en este PC. El acceso caduca (normalmente al mes); cuando
+pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
 
 ---
 
@@ -80,66 +82,39 @@ Sin token, todo sigue funcionando con tracker.gg.
 
 ---
 
-## Uso diario (recomendado)
+## Uso diario
 
-Tras la configuración inicial, el día a día es **un solo paso**: abrir la app.
-
-1. **Configura el auto-arranque una vez**: doble clic en `install-autostart.bat`.
-   El servidor se iniciará oculto (sin terminal) cada vez que inicies sesión en
-   Windows.
-2. **Instala la PWA una vez**: abre `http://localhost:3001` en Edge/Chrome y pulsa
-   **Instalar** en la barra de direcciones (o menú ⋮ → *Apps → Instalar*). Quedará
-   como una app con su propio icono y ventana.
-3. **A diario**: solo abres el icono de la app. El motor ya está corriendo de fondo.
-
-### Sin auto-arranque (modo manual)
-
-Si prefieres no dejarlo de fondo: doble clic en `start-app.bat` (arranca el motor y
-abre la app) y ciérralo cuando termines. Es "inteligente": si el servidor ya está
-levantado, solo abre la app en vez de arrancar otro.
+Instala `RL Match Pulse_<versión>_x64-setup.exe` y abre la app desde el menú Inicio.
+Se conecta sola en cuanto entras a una partida y reconecta si cierras el juego.
 
 ---
 
-## Scripts auxiliares (`.bat`)
+## Desarrollo
 
-- `start-app.bat` — arranca el servidor (con ventana) y abre la app; si ya está
-  corriendo, solo abre la app.
-- `install-autostart.bat` — activa el arranque automático oculto al iniciar sesión.
-- `uninstall-autostart.bat` — lo desactiva.
-- `stop-app.bat` — detiene **solo** este servidor (no afecta a otros procesos Node).
+Necesitas Node.js, Rust (rustup) y las *Build Tools* de Visual Studio con C++.
 
----
-
-## Scripts de npm
-
-- `npm run app` — compila (`build`) y sirve todo desde Node en `http://localhost:3001`
-  (lo que usan los `.bat`).
-- `npm run build` — genera la versión de producción en `dist/`.
-- `npm run serve` / `npm run proxy` — arranca solo el servidor Node (sirve `dist/` +
-  el relay del juego + el proxy de tracker.gg).
-- `npm run dev` — modo desarrollo: Vite + servidor Node a la vez (recarga en caliente).
+- `npm run dev` — abre la app con recarga en caliente (Vite + Tauri).
+- `npm run app` — genera el instalador en
+  `src-tauri/target/release/bundle/nsis/`.
+- `npm test` — tests de `src/prime.js`.
 - `npm run lint` — ESLint.
 
-> Si **cambias código**, ejecuta `npm run build` y reinicia el servidor
-> (`stop-app.bat` y vuelve a abrir, o reinicia el PC). El servidor sirve el build, no
-> el código en vivo.
+Para probar sin el juego, `RL_STATS_ADDR=127.0.0.1:<puerto>` hace que la app se
+conecte a otra dirección (por ejemplo, un juego simulado).
 
 ---
 
 ## Cómo funciona
 
-- `proxy.js` es un servidor Node único (puerto **3001**) que:
-  - En `/rl` abre una conexión TCP a la Stats API del juego y la transmite al
-    navegador como un stream HTTP.
-  - En `/tracker/<plataforma>/<id>` consulta la API interna de tracker.gg (vía `curl`
-    del sistema, para esquivar el filtrado por *fingerprint* TLS) y devuelve el perfil
-    (rango/MMR/stats). Con `PRIME_API_TOKEN` usa Prime en su lugar (`prime.js`).
-  - El resto de rutas sirven la app compilada de `dist/` (con *fallback* SPA).
-- La app React parsea los mensajes JSON del stream y actualiza la interfaz en vivo
-  (eventos: `UpdateState`, `GoalScored`, `StatfeedEvent`, `MatchEnded`,
-  `MatchDestroyed`, etc.).
-- En desarrollo, Vite reenvía `/rl` y `/tracker` al servidor Node; en producción todo
-  va por el mismo origen, así que no hace falta Vite.
+- **Rust** (`src-tauri/src/lib.rs`) hace lo que el navegador no puede:
+  - `stats_connect` abre la conexión TCP con la Stats API y manda cada trozo al front
+    por un canal; `src/statsStream.js` lo convierte en un `ReadableStream`.
+  - `tracker_fetch` lanza el `curl` del sistema contra la API de tracker.gg (solo esa
+    URL), para esquivar el filtrado por *fingerprint* TLS.
+- **React** (`src/`) hace el resto: parsea los mensajes del juego (`UpdateState`,
+  `GoalScored`, `StatfeedEvent`, `MatchEnded`, `MatchDestroyed`…) y pide los rangos
+  con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token, o
+  a tracker.gg con caché y esperas para no provocar su bloqueo.
 
 ---
 
@@ -147,19 +122,18 @@ levantado, solo abre la app en vez de arrancar otro.
 
 - **Página en blanco / sin datos del juego**: revisa que la Stats API esté activada
   (`DefaultStatsAPI.ini`) y que estés dentro de una partida.
-- **No carga la app (no conecta a `localhost:3001`)**: el servidor no está corriendo.
-  Abre `start-app.bat`, o comprueba el auto-arranque con `install-autostart.bat`.
+- **"Se detectó un ingreso duplicado" en el juego**: el token de Prime es de tu
+  cuenta principal. Usa uno de una cuenta secundaria (ver *Rangos con Prime*).
 - **Un jugador sale como "No tracker data"**: tracker.gg no lo tiene indexado todavía
   o falló la consulta; suele resolverse al reintentar (la app reintenta hasta 3 veces).
 - **El badge YOU está en el jugador equivocado**: haz clic en tu tarjeta para fijarte
   manualmente (se guarda).
 - **El delta de MMR de la última partida tarda**: es normal, el MMR del juego se
   actualiza ~1 min después; aparece como `…` hasta entonces.
-- **`npm` no encontrado**: instala Node.js y reabre la terminal.
 
 ---
 
 ## Notas de Git
 
 Se recomienda excluir (ya está en `.gitignore`): `node_modules/`, `dist/`, `*.zip`,
-`vite.log`, `proxy-output.txt`.
+`vite.log`, `src-tauri/target/`.

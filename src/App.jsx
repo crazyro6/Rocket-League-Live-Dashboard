@@ -6,6 +6,8 @@ import Sparkline from './components/Sparkline'
 import DemoPanel from './components/DemoPanel'
 import { DEMO, createDemoStream, demoProfile } from './demo'
 import { t, getLang, setLang, useLang } from './i18n'
+import { openStatsStream } from './statsStream'
+import { lookupRanks, getPrimeToken, setPrimeToken } from './ranks'
 
 const PLAYLISTS = [
   { id: 10, label: '1v1' },
@@ -117,6 +119,8 @@ function App() {
   // Timestamp until which tracker.gg is rate-limiting us (0 = fine).
   const [trackerLimitedUntil, setTrackerLimitedUntil] = useState(0)
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
+  const [showSettings, setShowSettings] = useState(false)
+  const [tokenDraft, setTokenDraft] = useState(getPrimeToken)
   // Playlist shown in the rank cards: the one auto-detected from the player
   // count, unless the user picked another tab for this match.
   const [detectedPlaylistId, setDetectedPlaylistId] = useState(null)
@@ -330,27 +334,22 @@ function App() {
       return null
     }
 
-    // -> { profile } on success, else { status, retryAfter? }. The proxy owns
+    // -> { profile } on success, else { status, retryAfter? }. src/ranks.js owns
     // caching/queueing/backoff; a 429 means tracker.gg is rate-limiting us.
-    // primaryId + name are what Prime needs when the proxy has a token for it.
+    // primaryId + name are what Prime needs when there is a Prime token.
     const fetchTrackerProfile = async (playerName, platform, primaryId, name, fresh = false) => {
       if (DEMO) return { profile: demoProfile(playerName) }
       try {
-        const query = new URLSearchParams({ id: primaryId, name, ...(fresh && { fresh: '1' }) })
-        const res = await fetch(`/tracker/${platform}/${encodeURIComponent(playerName)}?${query}`)
-        // Only Prime answers these: bad token, expired grant or unlinked account.
-        if (isMounted) setPrimeError([401, 403, 409].includes(res.status) ? (await res.clone().json().catch(() => ({}))).error || `HTTP ${res.status}` : '')
-        if (res.ok) {
-          if (isMounted) setTrackerLimitedUntil(0)
-          return { profile: await res.json(), cached: res.headers.get('X-Tracker-Cache') !== 'miss' }
+        const { data, cache } = await lookupRanks({ platform, identifier: playerName, primaryId, name, fresh })
+        if (isMounted) { setTrackerLimitedUntil(0); setPrimeError('') }
+        return { profile: data, cached: cache !== 'miss' }
+      } catch (err) {
+        if (isMounted) {
+          // Only Prime answers these: bad token, expired grant or unlinked account.
+          setPrimeError([401, 403, 409].includes(err.status) ? err.message : '')
+          if (err.status === 429) setTrackerLimitedUntil(Date.now() + (err.retryAfter || 60) * 1000)
         }
-        const body = await res.json().catch(() => ({}))
-        if (res.status === 429 && isMounted) {
-          setTrackerLimitedUntil(Date.now() + (body.retryAfter || 60) * 1000)
-        }
-        return { status: res.status, retryAfter: body.retryAfter }
-      } catch {
-        return { status: 0 }
+        return { status: err.status || 0, retryAfter: err.retryAfter }
       }
     }
 
@@ -536,7 +535,7 @@ function App() {
     }
 
     const connectToAPI = async () => {
-      const apiUrl = '/rl'
+      const apiUrl = 'Stats API'
 
       try {
         addDebugInfo(`Connecting to ${apiUrl}`)
@@ -544,7 +543,7 @@ function App() {
         
         const response = DEMO
           ? { ok: true, status: 200, headers: new Headers(), body: createDemoStream(abortController.signal) }
-          : await fetch(apiUrl, { signal: abortController.signal })
+          : { ok: true, status: 200, headers: new Headers(), body: openStatsStream(abortController.signal) }
 
         console.log('Response received:', response)
         console.log('Response status:', response.status)
@@ -746,7 +745,10 @@ function App() {
 
               if (message.Event === 'MatchDestroyed') {
                 const matchKey = message.Data?.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || 'no-guid'
-                const hadStarted = roundStarted || peakKnownBlueScore > 0 || peakKnownOrangeScore > 0
+                // Copied now: the history update runs later, after the reset below zeroes the peaks.
+                const blueScore = peakKnownBlueScore
+                const orangeScore = peakKnownOrangeScore
+                const hadStarted = roundStarted || blueScore > 0 || orangeScore > 0
 
                 // Resolve my team from the last snapshot, falling back to the
                 // running trackedTeamNum.
@@ -756,7 +758,7 @@ function App() {
                 const canResolvePlayerTeam = myTeam === 0 || myTeam === 1
 
                 if (!matchOutcomeRecorded && hadStarted && canResolvePlayerTeam && hadOpposingTeams) {
-                  const signature = `${matchKey}|destroyed|${peakKnownBlueScore}|${peakKnownOrangeScore}`
+                  const signature = `${matchKey}|destroyed|${blueScore}|${orangeScore}`
                   if (signature !== lastMatchSignature) {
                     lastMatchSignature = signature
                     const winner = teamLeftStanding(snapPlayers) ?? lastKnownWinnerTeamNum
@@ -765,10 +767,10 @@ function App() {
                     if (isMounted) {
                       setSessionHistory((prev) => [
                         {
-                          id: `${Date.now()}-destroyed-${peakKnownBlueScore}-${peakKnownOrangeScore}`,
+                          id: `${Date.now()}-destroyed-${blueScore}-${orangeScore}`,
                           time: new Date().toLocaleTimeString(),
-                          blueScore: peakKnownBlueScore,
-                          orangeScore: peakKnownOrangeScore,
+                          blueScore,
+                          orangeScore,
                           result,
                           playlistId: activePlaylistId,
                           mmrDelta: null,
@@ -781,7 +783,7 @@ function App() {
                     // Watch for the post-match MMR update (~1 min later)
                     bumpMmrPolling(6 * 60 * 1000)
 
-                    addDebugInfo(`Match destroyed early: counted as ${result === 'W' ? 'win' : 'loss'} (${peakKnownBlueScore}-${peakKnownOrangeScore})`)
+                    addDebugInfo(`Match destroyed early: counted as ${result === 'W' ? 'win' : 'loss'} (${blueScore}-${orangeScore})`)
                   }
                 }
 
@@ -1025,6 +1027,9 @@ function App() {
         )}
         </div>
         <div className="topbar-right">
+          <div className="tabs">
+            <button type="button" className={showSettings ? 'tab active' : 'tab'} aria-expanded={showSettings} aria-controls="settings" onClick={() => setShowSettings((v) => !v)}>{t('settings.open')}</button>
+          </div>
           <div className="tabs" role="group" aria-label={t('lang.label')}>
             {['es', 'en'].map((l) => (
               <button key={l} type="button" className={lang === l ? 'tab active' : 'tab'} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
@@ -1034,6 +1039,16 @@ function App() {
         </div>
       </header>
 
+      {showSettings && (
+        <form id="settings" className="settings" onSubmit={(e) => { e.preventDefault(); setPrimeToken(tokenDraft.trim()); setShowSettings(false) }}>
+          <label htmlFor="prime-token">{t('settings.token')}</label>
+          <div className="settings-row">
+            <input id="prime-token" type="password" autoComplete="off" spellCheck={false} value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} />
+            <button type="submit" className="btn">{t('settings.save')}</button>
+          </div>
+          <p>{t('settings.help')} <a href="https://prime.rocketplanet.gg/access" target="_blank" rel="noreferrer">prime.rocketplanet.gg/access</a></p>
+        </form>
+      )}
       {error && <div className="notice error" role="alert">{error}</div>}
       {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (

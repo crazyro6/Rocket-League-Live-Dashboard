@@ -1,4 +1,3 @@
-/* global process */
 // Rangos desde Prime (https://prime.rocketplanet.gg/docs), como alternativa a
 // tracker.gg. Devuelve la misma forma de perfil que tracker.gg para que el front
 // no distinga la fuente.
@@ -15,10 +14,11 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion', 'G
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
-async function query(service, body, timeout = TIMEOUT_MS) {
-  const res = await fetch(`${BASE}/${service}`, {
+// api = { token, fetch }: en la app, el fetch de Tauri (el del navegador no puede por CORS).
+async function query(api, service, body, timeout = TIMEOUT_MS) {
+  const res = await api.fetch(`${BASE}/${service}`, {
     method: 'QUERY',
-    headers: { Authorization: `Bearer ${process.env.PRIME_API_TOKEN}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${api.token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
   })
@@ -37,13 +37,13 @@ async function query(service, body, timeout = TIMEOUT_MS) {
 // el rango de otra persona que se llame igual. La búsqueda da 100 resultados como
 // mucho: si no aparece, se prueba el ID de la plataforma (en PS4 suele responder).
 const playerIds = new Map()
-async function toPlayerId(primaryId, name) {
+async function toPlayerId(api, primaryId, name) {
   const [rawPlatform, id] = primaryId.split('|')
   const platform = PLATFORMS[rawPlatform.toLowerCase()]
   if (!platform || !id) throw fail(400, 'Invalid PrimaryId')
   if (platform === 'Epic') return `Epic|${id}|0`
   if (!playerIds.has(primaryId)) {
-    const { Users = [] } = await query('Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
+    const { Users = [] } = await query(api, 'Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
     const user = Users.find((u) => u.LinkedAccounts?.some((a) => a.IdentityProvider === platform && a.AccountID === id))
     if (!user) return `${platform}|${id}|0`
     playerIds.set(primaryId, `Epic|${user.AccountID}|0`)
@@ -79,12 +79,12 @@ export function toProfile(skills) {
 // fallan, el rango sale igual.
 const CAREER_TTL = 10 * 60 * 1000
 const careers = new Map()
-async function getCareer(playerId) {
+async function getCareer(api, playerId) {
   const hit = careers.get(playerId)
   if (hit && Date.now() - hit.at < CAREER_TTL) return hit.segments
   try {
     const [wins, goals, shots] = await Promise.all(['Wins', 'Goals', 'Shots'].map(async (Stat) => {
-      const r = await query('Stats/GetStatLeaderboardValueForUser', { PlayerID: playerId, Stat }, 5000)
+      const r = await query(api, 'Stats/GetStatLeaderboardValueForUser', { PlayerID: playerId, Stat }, 5000)
       return r.bHasValue ? Number(r.Value) : null // Value llega como texto
     }))
     const show = (n) => ({ displayValue: n?.toLocaleString('en-US') })
@@ -104,11 +104,12 @@ async function getCareer(playerId) {
   }
 }
 
-export async function getPrimeProfile(primaryId, name) {
-  const playerId = await toPlayerId(primaryId, name)
+export async function getPrimeProfile(primaryId, name, { token, fetch = globalThis.fetch }) {
+  const api = { token, fetch }
+  const playerId = await toPlayerId(api, primaryId, name)
   const [{ Skills = [] }, career] = await Promise.all([
-    query('Skills/GetPlayerSkill', { PlayerID: playerId }),
-    getCareer(playerId),
+    query(api, 'Skills/GetPlayerSkill', { PlayerID: playerId }),
+    getCareer(api, playerId),
   ])
   // Vacío con un ID de plataforma = Prime no lo conoce, no "sin rango".
   if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')

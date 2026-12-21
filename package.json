@@ -4,24 +4,24 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"npm run proxy\" \"vite\"",
-    "proxy": "node proxy.js",
-    "serve": "node proxy.js",
-    "app": "vite build && node proxy.js",
-    "start": "concurrently \"npm run proxy\" \"vite\"",
+    "dev": "tauri dev",
+    "vite": "vite",
     "build": "vite build",
+    "app": "tauri build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "test": "node --test src/prime.test.js",
+    "tauri": "tauri"
   },
   "dependencies": {
-    "cheerio": "^1.2.0",
-    "node-fetch": "^2.7.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "trn-rocket-league": "^2.6.9"
+    "react-dom": "^19.2.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
