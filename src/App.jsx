@@ -300,6 +300,13 @@ function App() {
       if (team === 0 || team === 1) trackedTeamNum = team
     }
 
+    // If one side emptied out (everyone quit), the team still there wins, even
+    // when it was behind on the scoreboard. Null when both teams are present.
+    const teamLeftStanding = (players) => {
+      const teams = new Set(players.map((p) => p?.TeamNum).filter((n) => n === 0 || n === 1))
+      return teams.size === 1 ? [...teams][0] : null
+    }
+
     const getWinnerTeamNumFromState = (stateData) => {
       const game = stateData?.Game
       if (!game) return null
@@ -421,7 +428,9 @@ function App() {
         }
         if (idx === -1) return prev
         const next = prev.slice()
-        next[idx] = { ...next[idx], mmrDelta: delta }
+        // Ranked MMR only goes up on a win, so it settles the result (e.g. a rival
+        // quit while ahead: the scoreboard says loss, the game counted a win).
+        next[idx] = { ...next[idx], mmrDelta: delta, result: delta > 0 ? 'W' : 'L' }
         return next
       })
     }
@@ -686,13 +695,13 @@ function App() {
                 const orangeScore = Math.max(eventOrangeScore, peakKnownOrangeScore)
                 const matchKey = message.Data.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || 'no-guid'
 
-                // Winner = team with the higher final score. Rocket League never
-                // ties, so the scoreboard is ground truth; only fall back to the
-                // plugin's WinnerTeamNum if our captured scores are somehow equal.
-                let winnerTeamNum = null
-                if (blueScore !== orangeScore) {
+                // Winner = the team left standing if the other side quit; otherwise
+                // the higher final score (Rocket League never ties). The plugin's
+                // WinnerTeamNum only breaks a tie in our captured scores.
+                let winnerTeamNum = hadOpposingTeams ? teamLeftStanding(players) : null
+                if (winnerTeamNum == null && blueScore !== orangeScore) {
                   winnerTeamNum = blueScore > orangeScore ? 0 : 1
-                } else if (message.Data.WinnerTeamNum === 0 || message.Data.WinnerTeamNum === 1) {
+                } else if (winnerTeamNum == null && (message.Data.WinnerTeamNum === 0 || message.Data.WinnerTeamNum === 1)) {
                   winnerTeamNum = message.Data.WinnerTeamNum
                 }
 
@@ -750,9 +759,8 @@ function App() {
                   const signature = `${matchKey}|destroyed|${peakKnownBlueScore}|${peakKnownOrangeScore}`
                   if (signature !== lastMatchSignature) {
                     lastMatchSignature = signature
-                    const result = lastKnownWinnerTeamNum === 0 || lastKnownWinnerTeamNum === 1
-                      ? (lastKnownWinnerTeamNum === myTeam ? 'W' : 'L')
-                      : 'L'
+                    const winner = teamLeftStanding(snapPlayers) ?? lastKnownWinnerTeamNum
+                    const result = winner === 0 || winner === 1 ? (winner === myTeam ? 'W' : 'L') : 'L'
 
                     if (isMounted) {
                       setSessionHistory((prev) => [
@@ -769,7 +777,7 @@ function App() {
                         ...prev,
                       ].slice(0, 25))
                     }
-                    accumulateSessionStats(snapPlayers, resolveMe(snapPlayers), lastKnownWinnerTeamNum)
+                    accumulateSessionStats(snapPlayers, resolveMe(snapPlayers), winner)
                     // Watch for the post-match MMR update (~1 min later)
                     bumpMmrPolling(6 * 60 * 1000)
 
