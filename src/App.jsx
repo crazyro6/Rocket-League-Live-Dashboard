@@ -7,6 +7,7 @@ import DemoPanel from './components/DemoPanel'
 import { DEMO, createDemoStream, demoProfile } from './demo'
 import { t, getLang, setLang, useLang } from './i18n'
 import { openStatsStream } from './statsStream'
+import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart'
 import { lookupRanks, getPrimeToken, setPrimeToken } from './ranks'
 
 const PLAYLISTS = [
@@ -121,6 +122,14 @@ function App() {
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
   const [showSettings, setShowSettings] = useState(false)
   const [tokenDraft, setTokenDraft] = useState(getPrimeToken)
+  const [autostart, setAutostart] = useState(null) // null = not read yet
+  useEffect(() => {
+    if (showSettings && !DEMO) isAutostartEnabled().then(setAutostart, () => setAutostart(null))
+  }, [showSettings])
+  const toggleAutostart = async (on) => {
+    try { await (on ? enableAutostart() : disableAutostart()) } catch (err) { console.warn('autostart:', err) }
+    setAutostart(await isAutostartEnabled().catch(() => null))
+  }
   // Playlist shown in the rank cards: the one auto-detected from the player
   // count, unless the user picked another tab for this match.
   const [detectedPlaylistId, setDetectedPlaylistId] = useState(null)
@@ -1041,6 +1050,12 @@ function App() {
 
       {showSettings && (
         <form id="settings" className="settings" onSubmit={(e) => { e.preventDefault(); setPrimeToken(tokenDraft.trim()); setShowSettings(false) }}>
+          {autostart != null && (
+            <label className="settings-check">
+              <input type="checkbox" checked={autostart} onChange={(e) => toggleAutostart(e.target.checked)} />
+              {t('settings.autostart')}
+            </label>
+          )}
           <label htmlFor="prime-token">{t('settings.token')}</label>
           <div className="settings-row">
             <input id="prime-token" type="password" autoComplete="off" spellCheck={false} value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} />

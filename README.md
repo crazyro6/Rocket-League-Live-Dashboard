@@ -62,7 +62,7 @@ tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
    en el juego con la cuenta del token: con tu cuenta principal te echaría de la
    partida ("se detectó un ingreso duplicado").
 2. En la página de tu cuenta de Prime pulsa **Copy token**.
-3. En la app, pulsa **Prime**, pega el token y **Guardar**.
+3. En la app, pulsa **Ajustes**, pega el token y **Guardar**.
 
 El token se guarda solo en este PC. El acceso caduca (normalmente al mes); cuando
 pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
@@ -86,6 +86,8 @@ pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
 
 Instala `RL Match Pulse_<versión>_x64-setup.exe` y abre la app desde el menú Inicio.
 Se conecta sola en cuanto entras a una partida y reconecta si cierras el juego.
+En **Ajustes** puedes marcar *Abrir al iniciar Windows*: se abrirá minimizada al
+iniciar sesión.
 
 ---
 

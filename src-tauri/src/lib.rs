@@ -98,6 +98,16 @@ pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_http::init())
     .plugin(tauri_plugin_opener::init())
+    .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
+    .setup(|app| {
+      // Abierta por el arranque con Windows: se queda minimizada en la barra de tareas.
+      if std::env::args().any(|a| a == "--minimized") {
+        if let Some(window) = app.get_webview_window("main") {
+          let _ = window.minimize();
+        }
+      }
+      Ok(())
+    })
     .manage(Streams::default())
     .invoke_handler(tauri::generate_handler![stats_connect, stats_disconnect, tracker_fetch])
     .run(tauri::generate_context!())
