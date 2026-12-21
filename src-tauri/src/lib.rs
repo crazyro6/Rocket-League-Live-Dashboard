@@ -29,13 +29,15 @@ fn stats_addr() -> String {
 
 // Abre la Stats API y manda cada trozo al front por `on_event`, hasta que el juego
 // cierra (End). El front reconecta solo, como hacía con /rl.
-#[tauri::command]
+// (async) = fuera del hilo de la ventana: con el juego cerrado, Windows tarda ~2 s en
+// rechazar la conexión y la app se congelaba en cada intento.
+#[tauri::command(async)]
 fn stats_connect(app: AppHandle, streams: State<'_, Streams>, on_event: Channel<StreamEvent>) -> Result<u32, String> {
   let mut socket = TcpStream::connect(stats_addr()).map_err(|e| e.to_string())?;
   let id = streams.next.fetch_add(1, Ordering::Relaxed);
   streams.open.lock().unwrap().insert(id, socket.try_clone().map_err(|e| e.to_string())?);
   std::thread::spawn(move || {
-    let mut buf = [0u8; 16 * 1024];
+    let mut buf = vec![0u8; 128 * 1024];
     let mut pending = Vec::new();
     while let Ok(n) = socket.read(&mut buf) {
       if n == 0 {
@@ -52,6 +54,8 @@ fn stats_connect(app: AppHandle, streams: State<'_, Streams>, on_event: Channel<
       if on_event.send(StreamEvent::Chunk(text)).is_err() {
         break;
       }
+      // El juego manda hasta 120 mensajes/s: se dejan juntar para pintar unas 10 veces por segundo, sin perder ninguno.
+      std::thread::sleep(std::time::Duration::from_millis(100));
     }
     app.state::<Streams>().open.lock().unwrap().remove(&id);
     let _ = on_event.send(StreamEvent::End);

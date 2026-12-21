@@ -543,29 +543,29 @@ function App() {
       if (!pollTimer) pollTimer = setInterval(runMmrPoll, DEMO ? 5000 : 45000)
     }
 
+    let searching = false // log the search once, not on every retry
     const connectToAPI = async () => {
-      const apiUrl = 'Stats API'
 
       try {
-        addDebugInfo(`Connecting to ${apiUrl}`)
+        if (!searching) addDebugInfo('Looking for the game (Stats API)…')
+        searching = true
         setConnectionStatus('connecting')
-        
-        const response = DEMO
-          ? { ok: true, status: 200, headers: new Headers(), body: createDemoStream(abortController.signal) }
-          : { ok: true, status: 200, headers: new Headers(), body: openStatsStream(abortController.signal) }
 
-        console.log('Response received:', response)
-        console.log('Response status:', response.status)
-        console.log('Response headers:', Object.fromEntries(response.headers))
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
+        const stream = DEMO ? createDemoStream(abortController.signal) : await openStatsStream(abortController.signal)
+        if (!isMounted) return
+        if (!stream) {
+          // Game closed: stay on "connecting" and look again in a bit.
+          setTimeout(() => {
+            if (isMounted) connectToAPI()
+          }, 3000)
+          return
         }
 
-        addDebugInfo(`✓ Connected! Status: ${response.status}, Reading data stream...`)
+        searching = false
+        addDebugInfo('✓ Connected, reading data stream...')
         setConnectionStatus('connected')
 
-        const reader = response.body.getReader()
+        const reader = stream.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         let messageCount = 0

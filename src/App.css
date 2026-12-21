@@ -18,11 +18,10 @@
 .conn { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .conn.connected { color: var(--pos); }
-.conn.connected i { background: var(--pos); animation: pulse 1.6s ease-in-out infinite; }
-.conn.connecting i { background: var(--blue); animation: pulse 1s ease-in-out infinite; }
+.conn.connected i { background: var(--pos); }
+.conn.connecting i { background: var(--blue); }
 .conn.error { color: var(--neg); }
 .conn.error i { background: var(--neg); }
-@keyframes pulse { 50% { opacity: 0.35; } }
 
 .notice { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; border: 1px solid; }
 .notice.warn { color: #fcd34d; background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.3); }
