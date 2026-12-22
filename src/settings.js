@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { t } from './i18n'
+import { t } from './i18n.js'
+import { getMmrSource } from './ranks.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
@@ -13,7 +14,7 @@ const DEFAULTS = {
   showCareer: true,
   showFeed: true,
   showSession: true,
-  idleHours: 6, // 0 = la sesión nunca se reinicia sola
+  idleHours: 2, // sin jugar, para dar la sesión por terminada; 0 = nunca
   statsPort: 49123,
 }
 export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
@@ -42,9 +43,11 @@ export const useSettings = () => useSyncExternalStore((cb) => { subs.add(cb); re
 export const pushPrefs = () => invoke('set_prefs', {
   prefs: {
     intervalMs: document.hidden ? REFRESH_MS.saver : REFRESH_MS[settings.refresh],
+    port: settings.statsPort,
     closeToTray: settings.closeToTray,
     alwaysOnTop: settings.alwaysOnTop,
     trayOpen: t('tray.open'),
     trayQuit: t('tray.quit'),
+    mmrSource: getMmrSource(),
   },
 })

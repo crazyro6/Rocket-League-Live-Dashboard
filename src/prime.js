@@ -37,7 +37,7 @@ async function query(api, service, body, timeout = TIMEOUT_MS) {
 // el rango de otra persona que se llame igual. La búsqueda da 100 resultados como
 // mucho: si no aparece, se prueba el ID de la plataforma (en PS4 suele responder).
 const playerIds = new Map()
-async function toPlayerId(api, primaryId, name) {
+export async function toPlayerId(api, primaryId, name) {
   const [rawPlatform, id] = primaryId.split('|')
   const platform = PLATFORMS[rawPlatform.toLowerCase()]
   if (!platform || !id) throw fail(400, 'Invalid PrimaryId')
@@ -58,7 +58,7 @@ function tierName(tier) {
   return group ? `${group} ${ROMAN[(tier - 1) % 3]}` : `Tier ${tier}`
 }
 
-export function toProfile(skills) {
+export function skillsProfile(skills) {
   return {
     segments: skills.map((s) => ({
       type: 'playlist',
@@ -113,7 +113,7 @@ export async function getPrimeProfile(primaryId, name, { token, fetch = globalTh
   ])
   // Vacío con un ID de plataforma = Prime no lo conoce, no "sin rango".
   if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')
-  return { segments: [...toProfile(Skills).segments, ...career] }
+  return { segments: [...skillsProfile(Skills).segments, ...career] }
 }
 
 // Comprueba un token sin arrancar el cliente de Rocket League de Prime (arrancarlo echa

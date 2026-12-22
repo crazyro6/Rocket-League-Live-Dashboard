@@ -1,12 +1,13 @@
 import { memo } from 'react'
 import Sparkline from './Sparkline'
 import { t, getLang } from '../i18n'
-import { PLAYLISTS, isMmrPending } from '../session'
+import { PLAYLISTS, isMmrPending, resetSession, useSession } from '../session'
 
 // Barra lateral de la sesión. Aparte y con memo: solo cambia al acabar una partida o
 // moverse el MMR, así que no debe repintarse con cada estado del juego.
 // `lang` solo está para repintar al cambiar de idioma.
-export default memo(function Session({ sessionHistory, sessionStats, sessionStartedAt, mmrSession, mmrActivePlaylist, mmrSeries, now, onReset }) {
+export default memo(function Session({ now, onOpenHistory }) {
+  const { history: sessionHistory, sessionStats, startedAt, mmrSession, mmrActivePlaylist, mmrSeries } = useSession()
   const wins = sessionHistory.filter((m) => m.result === 'W').length
   const losses = sessionHistory.filter((m) => m.result === 'L').length
 
@@ -51,9 +52,9 @@ export default memo(function Session({ sessionHistory, sessionStats, sessionStar
     <aside className="session">
       <div className="session-head">
         <h2>{t('session.title')}</h2>
-        <span className="muted">{t('session.since', { time: sessionStartedAt.toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) })}</span>
+        <span className="muted">{t('session.since', { time: new Date(startedAt).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) })}</span>
         {totalGames > 0 && (
-          <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) onReset() }}>
+          <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) resetSession() }}>
             {t('session.new')}
           </button>
         )}
@@ -109,12 +110,12 @@ export default memo(function Session({ sessionHistory, sessionStats, sessionStar
 
       <ul className="history">
         {totalGames > 0 ? (
-          sessionHistory.map((m) => (
+          sessionHistory.slice(0, 25).map((m) => (
             <li key={m.id}>
               <span className={`pill ${m.result === 'W' ? 'win' : m.result === 'L' ? 'loss' : ''}`}>{m.result ? t(`result.${m.result}`) : '?'}</span>
               <span className="h-score">{m.blueScore}–{m.orangeScore}</span>
               <span className="muted">{PLAYLISTS.find((p) => p.id === m.playlistId)?.label}</span>
-              <span className="muted h-time">{m.time}</span>
+              <span className="muted h-time">{new Date(m.endedAt).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' })}</span>
               <b className={`h-delta ${sign(m.mmrDelta)}`}>
                 {m.mmrDelta != null ? fmtDelta(m.mmrDelta) : isMmrPending(m, now) ? '…' : '—'}
               </b>
@@ -124,6 +125,7 @@ export default memo(function Session({ sessionHistory, sessionStats, sessionStar
           <li className="empty">{t('session.empty')}</li>
         )}
       </ul>
+      <button type="button" className="btn wide" onClick={onOpenHistory}>{t('session.all')}</button>
     </aside>
   )
 })

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RL Match Pulse",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "com.rlmatchpulse.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -19,7 +19,9 @@
         "minWidth": 380,
         "minHeight": 500,
         "visible": false,
-        "additionalBrowserArgs": "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling --disable-background-timer-throttling"
+        "additionalBrowserArgs": "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling --disable-background-timer-throttling",
+        "create": false,
+        "backgroundColor": "#0b0e14"
       }
     ],
     "security": {

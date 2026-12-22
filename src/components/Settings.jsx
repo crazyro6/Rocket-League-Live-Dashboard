@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart'
 import { t, getLang, setLang } from '../i18n'
-import { setSetting } from '../settings'
+import { setSetting, pushPrefs } from '../settings'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
 const SECTIONS = ['general', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
@@ -54,6 +54,7 @@ function PrimeToken({ myPrimaryId }) {
   const [status, setStatus] = useState(null) // { kind, text }
   const save = async (token) => {
     setPrimeToken(token)
+    pushPrefs()
     setDraft(token)
     if (!token) return setStatus({ kind: '', text: t('set.token.removed') })
     setStatus({ kind: '', text: t('set.token.checking') })
@@ -144,7 +145,7 @@ export default function Settings({ settings, myPrimaryId, log, connLabel, onRese
 
         {section === 'session' && <>
           <Choice label={t('set.idleHours')} help={t('set.idleHours.help')} value={settings.idleHours} onChange={(v) => setSetting('idleHours', v)}
-            options={[[3, '3 h'], [6, '6 h'], [12, '12 h'], [0, t('set.never')]]} />
+            options={[[1, '1 h'], [2, '2 h'], [6, '6 h'], [0, t('set.never')]]} />
           <Row label={t('set.reset')} help={t('set.reset.help')}>
             <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) onReset() }}>{t('set.reset.do')}</button>
           </Row>

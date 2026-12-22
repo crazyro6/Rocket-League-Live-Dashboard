@@ -39,8 +39,11 @@ No hace falta Node ni ningún servidor para usarla.
   racha.
 - **Feed de eventos en vivo**: goles (con asistencia y velocidad), saves, epic saves,
   demoliciones, playmaker, MVP… resaltando los tuyos.
-- **Sesión persistente**: el historial y el MMR sobreviven a recargas. Se reinicia
-  solo tras ~6 h de inactividad (sesión nueva) o con el botón **"New session"**.
+- **Historial de sesiones**: cada sesión se guarda sola con su inicio, su fin y sus
+  partidas. Gráficas de MMR partida a partida, MMR ganado o perdido por sesión y tiempo
+  jugado, con filtros por periodo y modo, y comparación con el periodo anterior.
+- **Una sesión** empieza con la primera partida y termina tras 2 h sin jugar (se cambia
+  en Ajustes) o con el botón **Nueva**.
 
 ---
 
@@ -103,7 +106,8 @@ Necesitas Node.js, Rust (rustup) y las *Build Tools* de Visual Studio con C++.
 - `npm run dev` — abre la app con recarga en caliente (Vite + Tauri).
 - `npm run app` — genera el instalador en
   `src-tauri/target/release/bundle/nsis/`.
-- `npm test` — tests de los rangos de Prime y del filtrado de mensajes del juego.
+- `npm test` — tests de rangos, sesión e historial. Los de la grabación:
+  `cargo test --lib` dentro de `src-tauri/`.
 - `npm run lint` — ESLint.
 
 Para probar sin el juego: **Ajustes → Acerca de → Modo demo**, o cambia el puerto de la
@@ -116,13 +120,18 @@ con `npx tauri icon`. `icon.ico` y `tray.png` usan el dibujo `-small` en los tam
 
 ## Cómo funciona
 
-- **Rust** (`src-tauri/src/lib.rs`) hace lo que el navegador no puede:
-  - `stats_connect` abre la conexión TCP con la Stats API y manda cada trozo al front
-    por un canal; `src/statsStream.js` lo convierte en un `ReadableStream`.
+- **Rust** (`src-tauri/src/`) hace lo que el navegador no puede:
+  - `recorder.rs` se conecta a la Stats API y graba **siempre**, haya ventana o no. Con
+    ventana le manda lo nuevo cada poco. Sin ella guarda un resumen (eventos, estado
+    final, cambios de jugadores y una muestra por minuto) con la hora de cada cosa.
+  - Al cerrar a la bandeja **la ventana se destruye** y se vuelve a crear al abrirla.
+    Entonces `attach` le entrega lo grabado: lo que ya se contó va marcado `old`.
+  - `watch_mmr` mira tu MMR tras cada partida cuando no hay ventana.
   - `tracker_fetch` lanza el `curl` del sistema contra la API de tracker.gg (solo esa
     URL), para esquivar el filtrado por *fingerprint* TLS.
-- **React** (`src/`) hace el resto: parsea los mensajes del juego (`UpdateState`,
-  `GoalScored`, `StatfeedEvent`, `MatchEnded`, `MatchDestroyed`…) y pide los rangos
+  - Las sesiones se guardan en `%APPDATA%\com.rlmatchpulse.desktop\sessions.json`.
+- **React** (`src/`) hace el resto: `App.jsx` interpreta los mensajes del juego,
+  `session.js` lleva la sesión en curso, `sessions.js` el historial, y pide los rangos
   con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token, o
   a tracker.gg con caché y esperas para no provocar su bloqueo.
 
@@ -134,21 +143,22 @@ La app corre a la vez que el juego, así que gasta lo mínimo. Medido con una pa
 simulada de 60 mensajes por segundo, en ciclos reales de CPU (el contador normal de
 Windows muestrea cada ~15 ms y con ráfagas tan cortas da cifras al azar):
 
-| | 0.1 | 0.2 |
-|---|---|---|
-| Partida a la vista | 10,5 % de un núcleo | 1,8 % |
-| Partida a la vista, modo Ahorro | no existía | 0,9 % |
-| Partida con la app en la bandeja | no existía | 0,5 % |
-| Memoria de vídeo | ~70 MB | 0 |
-| Memoria privada | ~215 MB | ~125 MB |
+| | 0.1 | 0.2 | 0.3 |
+|---|---|---|---|
+| **En la bandeja**: memoria (Administrador de tareas) | — | 74 MB | **4 MB** |
+| **En la bandeja**: CPU grabando una partida | — | 0,5 % de un núcleo | **0,1 %** |
+| Partida a la vista, con el turbo moviéndose | 10,5 % | 1,8 % (a saltos) | 4,8 % (fluido) |
+| Memoria de vídeo | ~70 MB | 0 | 0 |
 
 De dónde sale, por si se toca algo de esto:
 
+- **En la bandeja no hay ventana.** Se destruye WebView2 entero y solo queda Rust grabando.
 - **Nada de animaciones continuas.** Una sola obliga a redibujar a los hercios del monitor.
-- **Los mensajes se agrupan en Rust** (`stats_connect`) y se mandan 10, 4 o 1 vez por
+  El turbo va a ~30 pasos por segundo (`steps()`), y solo mientras cambia.
+- **Los mensajes se agrupan en Rust** y se mandan 10, 4 o 1 vez por
   segundo. El socket se lee siempre al momento para no hacer esperar al juego.
-- **Se descarta antes de analizar** (`src/messages.js`): eventos que no se usan y estados
-  que ya tienen otro más nuevo detrás.
+- **Se descarta en Rust** (`recorder.rs`) lo que no se usa y los estados que ya tienen otro
+  más nuevo detrás.
 - **Cada tarjeta se repinta solo si cambia algo suyo**, y nada si nadie mira la ventana.
 - **Sin aceleración por GPU** (`additionalBrowserArgs`): con tan poco que pintar gasta la
   misma CPU, y deja la gráfica entera para el juego.

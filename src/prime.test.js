@@ -1,7 +1,7 @@
 // node --test
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getPrimeProfile, toProfile } from './prime.js'
+import { getPrimeProfile, skillsProfile } from './prime.js'
 
 const api = { token: 't' }
 
@@ -22,7 +22,7 @@ const skill = { Playlist: 11, Tier: 16, Division: 2, MMR: 51.75 }
 const ok = [200, { Result: { Skills: [skill] } }]
 
 test('tiers, divisions and MMR', () => {
-  const stats = (Tier, Division = 0) => toProfile([{ ...skill, Tier, Division }]).segments[0].stats
+  const stats = (Tier, Division = 0) => skillsProfile([{ ...skill, Tier, Division }]).segments[0].stats
   const name = (tier) => stats(tier).tier.metadata.name
   assert.deepEqual([0, 1, 8, 18, 21, 22, 23].map(name),
     ['Unranked', 'Bronze I', 'Gold II', 'Champion III', 'Grand Champion III', 'Supersonic Legend', 'Tier 23'])

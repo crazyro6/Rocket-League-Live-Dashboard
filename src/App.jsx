@@ -1,28 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import './App.css'
 import Scoreboard from './components/Scoreboard'
 import PlayerCard from './components/PlayerCard'
 import Session from './components/Session'
 import Feed from './components/Feed'
+import History from './components/History'
 import Settings from './components/Settings'
 import DemoPanel from './components/DemoPanel'
-import { DEMO, createDemoStream, demoProfile } from './demo'
+import { DEMO, startDemo, demoProfile } from './demo'
 import { t, useLang } from './i18n'
-import { openStatsStream } from './statsStream'
-import { extractMessages, relevantMessages } from './messages'
-import { getSettings, useSettings, pushPrefs } from './settings'
-import { PLAYLISTS, isMmrPending } from './session'
-import { lookupRanks } from './ranks'
-
-// --- Session persistence ---
-// The session (history, MMR, started time) survives page refreshes. It is
-// auto-reset only when the last activity was a long time ago (settings.idleHours),
-// or when the user clicks "New session".
-const SESSION_KEY = 'rl-session-v1'
-const isStale = (since) => {
-  const hours = getSettings().idleHours
-  return hours > 0 && Date.now() - since > hours * 60 * 60 * 1000
-}
+import { useSettings, pushPrefs } from './settings'
+import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } from './session'
+import { lookupRanks, rememberMe } from './ranks'
+import { skillsProfile } from './prime'
 
 // StatfeedEvent names we surface in the live feed (keyed lowercase). Goals are
 // handled via the richer GoalScored event; assists/shots/etc. are too noisy.
@@ -36,34 +27,27 @@ const STATFEED_FEED = {
   mvp: { icon: '🏆', key: 'feed.mvp' },
 }
 
-function loadSession() {
-  if (DEMO) return null // demo always starts clean and never touches the real session
-  try {
-    const raw = localStorage.getItem(SESSION_KEY)
-    if (!raw) return null
-    const data = JSON.parse(raw)
-    if (!data || typeof data.savedAt !== 'number') return null
-    if (isStale(data.savedAt)) return null // start fresh
-    return data
-  } catch {
-    return null
-  }
+const readSaved = (key) => {
+  if (DEMO) return ''
+  try { return localStorage.getItem(key) || '' } catch { return '' }
 }
+const save = (key, value) => {
+  if (DEMO) return
+  try { localStorage.setItem(key, value) } catch { /* ignore persistence failures */ }
+}
+const ME_MANUAL = 'rl-me-primary-id' // "This is me", chosen by the user
+const ME_LAST = 'rl-last-me'         // last automatic detection
 
-const EMPTY_STATS = { goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0, mvps: 0 }
+// The bars glide from one reading to the next in ~30 steps a second. A continuous
+// transition looks the same and costs three times as much: it redraws at the
+// monitor's rate. The last one, one reading per second, just jumps.
+const BOOST_MOTION = { smooth: 'transform 100ms steps(3)', balanced: 'transform 250ms steps(8)', saver: 'none' }
 
 function App() {
-  // Restore any saved session once on mount (null if none / too old).
-  const [bootSession] = useState(loadSession)
-
+  const [view, setView] = useState('match') // match | history | settings
   const [matchData, setMatchData] = useState(null)
-  const [connectionStatus, setConnectionStatus] = useState('connecting')
-  const [error, setError] = useState(null)
+  const [connected, setConnected] = useState(false)
   const [debugInfo, setDebugInfo] = useState([])
-  const [sessionHistory, setSessionHistory] = useState(() => bootSession?.history || [])
-  const [sessionStartedAt, setSessionStartedAt] = useState(() =>
-    bootSession?.startedAt ? new Date(bootSession.startedAt) : new Date()
-  )
   const [trackerProfiles, setTrackerProfiles] = useState({})
   // Coarse clock so "pending MMR" expiry and the rate-limit notice refresh.
   const lang = useLang() // re-render on language change
@@ -75,7 +59,6 @@ function App() {
   // Timestamp until which tracker.gg is rate-limiting us (0 = fine).
   const [trackerLimitedUntil, setTrackerLimitedUntil] = useState(0)
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
-  const [showSettings, setShowSettings] = useState(false)
   const settings = useSettings()
   useEffect(() => {
     pushPrefs()
@@ -86,106 +69,44 @@ function App() {
   // count, unless the user picked another tab for this match.
   const [detectedPlaylistId, setDetectedPlaylistId] = useState(null)
   const [playlistPick, setPlaylistPick] = useState(null)
-  // Per-playlist session MMR tracking for the main (tracked) user.
-  // mmrSession: { [playlistId]: { start, current } }
-  const [mmrSession, setMmrSession] = useState(() => bootSession?.mmrSession || {})
-  const [mmrActivePlaylist, setMmrActivePlaylist] = useState(() => bootSession?.mmrActivePlaylist ?? null)
-  // Cumulative gameplay stats for the main user this session.
-  const [sessionStats, setSessionStats] = useState(() => ({ ...EMPTY_STATS, ...(bootSession?.sessionStats || {}) }))
-  // Per-playlist MMR value series for the sparkline: { [playlistId]: number[] }
-  const [mmrSeries, setMmrSeries] = useState(() => bootSession?.mmrSeries || {})
   // Live match event feed (goals, saves, demos…). Ephemeral, not persisted.
   const [eventFeed, setEventFeed] = useState([])
-  // Whether the live feed is expanded (user can collapse it).
-  // Live MMR baseline per playlist, shared with the stream loop so deltas keep
-  // computing correctly after a refresh (seeded from the restored session).
-  const [initialMmrTrack] = useState(() => {
-    const m = new Map()
-    const restored = bootSession?.mmrSession || {}
-    for (const [pid, v] of Object.entries(restored)) {
-      if (v && typeof v.start === 'number' && typeof v.current === 'number') {
-        m.set(Number(pid), { start: v.start, current: v.current })
-      }
-    }
-    return m
-  })
-  const mmrTrackRef = useRef(initialMmrTrack)
 
   // Identity of "me" (the local user) — drives W/L perspective and the YOU badge.
   // myPrimaryId is the resolved identity (auto-detected or manually set).
-  // manualMeRef holds an explicit user override (persisted), read by the stream loop.
-  const readSavedMe = () => {
-    if (DEMO) return ''
-    try {
-      return localStorage.getItem('rl-me-primary-id') || ''
-    } catch {
-      return ''
-    }
-  }
-  const [myPrimaryId, setMyPrimaryId] = useState(() => readSavedMe() || bootSession?.myPrimaryId || '')
+  // manualMeRef holds an explicit user override (persisted), read by the match loop.
+  const [myPrimaryId, setMyPrimaryId] = useState(() => readSaved(ME_MANUAL) || readSaved(ME_LAST))
   const manualMeRef = useRef(null)
-  if (manualMeRef.current === null) manualMeRef.current = readSavedMe()
+  if (manualMeRef.current === null) manualMeRef.current = readSaved(ME_MANUAL)
 
   const handleSelectMe = (primaryId) => {
     if (!primaryId) return
     manualMeRef.current = primaryId
     setMyPrimaryId(primaryId)
-    if (DEMO) return
-    try {
-      localStorage.setItem('rl-me-primary-id', primaryId)
-    } catch {
-      // ignore persistence failures
-    }
+    save(ME_MANUAL, primaryId)
   }
 
-  // Persist the session on every change so a refresh restores it.
-  useEffect(() => {
-    if (DEMO) return
-    try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({
-        savedAt: Date.now(),
-        startedAt: sessionStartedAt.getTime(),
-        history: sessionHistory,
-        mmrSession,
-        mmrActivePlaylist,
-        myPrimaryId,
-        sessionStats,
-        mmrSeries,
-      }))
-    } catch {
-      // ignore persistence failures
-    }
-  }, [sessionHistory, sessionStartedAt, mmrSession, mmrActivePlaylist, myPrimaryId, sessionStats, mmrSeries])
-
-  // Start a brand new session (keeps your "me" identity).
-  const resetSession = useCallback(() => {
-    mmrTrackRef.current.clear()
-    setSessionHistory([])
-    setMmrSession({})
-    setMmrActivePlaylist(null)
-    setSessionStartedAt(new Date())
-    setSessionStats({ ...EMPTY_STATS })
-    setMmrSeries({})
-    setEventFeed([])
-    try {
-      localStorage.removeItem(SESSION_KEY)
-    } catch {
-      // ignore
-    }
-  }, [])
+  const [openHistory] = useState(() => () => setView('history')) // stable, for memo
 
   const forgetMe = () => {
     manualMeRef.current = ''
-    try { localStorage.removeItem('rl-me-primary-id') } catch { /* ignore */ }
+    try {
+      localStorage.removeItem(ME_MANUAL)
+      localStorage.removeItem(ME_LAST)
+    } catch { /* ignore */ }
   }
 
   const addDebugInfo = (msg) => {
     setDebugInfo(prev => [...prev.slice(-6), `${new Date().toLocaleTimeString()}: ${msg}`])
   }
 
+  // The match loop: turns the game's messages into the screen and the session.
+  // Rust records them all the time (src-tauri/src/recorder.rs). When this window opens
+  // it first gets what was recorded, each message with the time it really happened
+  // (`at`) and `old` if a previous window already dealt with it: those rebuild the
+  // match on screen but must not be counted again.
   useEffect(() => {
     let isMounted = true
-    let abortController = new AbortController()
     let trackedPlayerPrimaryId = ''
     let trackedPlayerName = ''
     let trackedTeamNum = null
@@ -193,16 +114,36 @@ function App() {
     // --- Main-user MMR session tracking ---
     let mainUserIdentifier = ''
     let mainUserPlatform = ''
-    let mainUserName = ''
-    // Seed the playlist from the restored session so a refresh keeps tracking
-    // the same one (and post-refresh polls know which MMR to read).
-    let activePlaylistId = bootSession?.mmrActivePlaylist ?? null
-    let maxPlayerCountThisMatch = 0      // robust playlist detection (immune to leavers)
-    const mmrTrack = mmrTrackRef.current // playlistId -> { start, current } (persisted)
+    // Seed the playlist from the restored session so a reopened window keeps
+    // tracking the same one.
+    let activePlaylistId = getSession().mmrActivePlaylist
     let pollTimer = null
     let pollDeadline = 0                 // keep polling MMR until this timestamp
     let feedSeq = 0                      // monotonic id for live feed entries
-    let lastActivity = bootSession?.savedAt ?? Date.now() // the app can live in the tray for days
+
+    // --- Current match ---
+    let latestStateData = null
+    let latestStateAt = 0
+    let firstStateAt = 0
+    let currentMatchKey = ''
+    let lastMatchSignature = ''
+    let matchStartedAt = 0
+    let matchSeenAt = 0                  // for matches joined halfway, with no RoundStarted
+    let roundStarted = false
+    let matchOutcomeRecorded = false
+    let peakBlue = 0
+    let peakOrange = 0
+    let hadOpposingTeams = false
+    let lastKnownWinner = null
+    let maxPlayerCountThisMatch = 0      // robust playlist detection (immune to leavers)
+
+    // --- Rank lookups ---
+    const fetchedSet = new Set()         // pid → resolved this match (profile or 404)
+    const inflight = new Set()           // pid → fetch currently in flight
+    const nextTry = new Map()            // pid → earliest time to retry after a failure
+    let gate = 0                         // earliest time for the NEXT lookup of any player
+    let lookupTimer = null
+    const TRACKER_SPACING_MS = DEMO ? 0 : 4000
 
     // Only the newest state is ever painted, and none while nobody can see it.
     let latestToPaint = null
@@ -217,7 +158,9 @@ function App() {
     // during their own play and only briefly an opponent during a goal replay,
     // so the most-targeted player across the session is almost certainly "me".
     // A manual override (manualMeRef) always wins when present in the match.
-    const targetVotes = new Map()        // primaryId -> times seen as camera target
+    // It starts with a few votes for whoever you were last time: a match recorded in
+    // the background only keeps one camera sample per minute.
+    const targetVotes = new Map([[readSaved(ME_LAST), 5]]) // primaryId -> times seen as camera target
 
     const teamForPrimaryId = (players, pid) => {
       const p = players.find((pp) => pp?.PrimaryId === pid)
@@ -256,22 +199,25 @@ function App() {
 
       const me = resolveMe(players)
       if (!me) return
+      const mePlayer = players.find((p) => p?.PrimaryId === me)
+      trackedPlayerName = mePlayer.Name || trackedPlayerName
+
+      // Capture the main user's lookup keys for MMR polling
+      const platform = getPlatformFromPrimaryId(me)
+      const identifier = getTrackerIdentifier(mePlayer, platform)
+      if (platform && identifier) {
+        mainUserPlatform = platform
+        mainUserIdentifier = identifier
+      }
 
       if (me !== trackedPlayerPrimaryId) {
         trackedPlayerPrimaryId = me
         setMyPrimaryId(me)
-      }
-
-      const mePlayer = players.find((p) => p?.PrimaryId === me) || null
-      trackedPlayerName = mePlayer?.Name || trackedPlayerName
-
-      // Capture the main user's tracker.gg lookup keys for MMR polling
-      const muPlatform = getPlatformFromPrimaryId(mePlayer?.PrimaryId)
-      const muIdentifier = getTrackerIdentifier(mePlayer, muPlatform)
-      if (muPlatform && muIdentifier) {
-        mainUserPlatform = muPlatform
-        mainUserIdentifier = muIdentifier
-        mainUserName = mePlayer.Name || ''
+        if (!isBotId(me)) {
+          save(ME_LAST, me)
+          // So that Rust can read your MMR with the window closed.
+          if (!DEMO) rememberMe({ primaryId: me, name: mePlayer.Name || '', platform, identifier }).then(pushPrefs)
+        }
       }
 
       const team = teamForPrimaryId(players, me)
@@ -285,36 +231,12 @@ function App() {
       return teams.size === 1 ? [...teams][0] : null
     }
 
-    const getWinnerTeamNumFromState = (stateData) => {
-      const game = stateData?.Game
-      if (!game) return null
-
-      const teams = Array.isArray(game.Teams) ? game.Teams : []
-      const blueScore = teams.find((t) => t.TeamNum === 0)?.Score ?? 0
-      const orangeScore = teams.find((t) => t.TeamNum === 1)?.Score ?? 0
-
-      if (blueScore !== orangeScore) {
-        return blueScore > orangeScore ? 0 : 1
-      }
-
-      if (game?.bHasWinner) {
-        const winnerName = typeof game.Winner === 'string' ? game.Winner.toLowerCase() : ''
-        const winnerTeam = teams.find((t) => typeof t?.Name === 'string' && t.Name.toLowerCase() === winnerName)
-        if (winnerTeam?.TeamNum === 0 || winnerTeam?.TeamNum === 1) {
-          return winnerTeam.TeamNum
-        }
-      }
-
-      return null
-    }
-
     // -> { profile } on success, else { status, retryAfter? }. src/ranks.js owns
     // caching/queueing/backoff; a 429 means tracker.gg is rate-limiting us.
-    // primaryId + name are what Prime needs when there is a Prime token.
-    const fetchTrackerProfile = async (playerName, platform, primaryId, name, fresh = false) => {
-      if (DEMO) return { profile: demoProfile(playerName) }
+    const fetchProfile = async (identifier, platform, primaryId, name, fresh) => {
+      if (DEMO) return { profile: demoProfile(identifier) }
       try {
-        const { data, cache } = await lookupRanks({ platform, identifier: playerName, primaryId, name, fresh })
+        const { data, cache } = await lookupRanks({ platform, identifier, primaryId, name, fresh })
         if (isMounted) { setTrackerLimitedUntil(0); setPrimeError('') }
         return { profile: data, cached: cache !== 'miss' }
       } catch (err) {
@@ -357,8 +279,6 @@ function App() {
       return player?.Name || ''
     }
 
-    // --- MMR session helpers ---
-
     // Use max player count seen this match so leavers / loading ramps don't
     // misdetect the playlist (a 2v2 momentarily showing 2 players stays 2v2).
     const detectPlaylistId = (count) => {
@@ -368,535 +288,316 @@ function App() {
       return null
     }
 
-    const readMmrFromProfile = (profileData, playlistId) => {
-      if (!profileData || playlistId == null) return null
-      const seg = profileData.segments?.find(
-        (s) => s.type === 'playlist' && s.attributes?.playlistId === playlistId
-      )
-      const mmr = seg?.stats?.rating?.value
-      return typeof mmr === 'number' && mmr > 0 ? mmr : null
-    }
-
-    const pushMmrSessionState = (playlistId, track) => {
-      if (!isMounted) return
-      setMmrSession((prev) => ({ ...prev, [playlistId]: { start: track.start, current: track.current } }))
-      setMmrActivePlaylist(playlistId)
-    }
-
-    // Assign an MMR change to the oldest still-pending match of that playlist
-    // (matches resolve in the order they were played).
-    // History is newest-first and MMR lands ~1 min after a match, so the newest
-    // still-pending match of that playlist is the right one; older unresolved
-    // ones (casual games, which never change MMR) have expired (see isMmrPending).
-    const attributeMmrDelta = (playlistId, delta) => {
-      if (!isMounted || delta === 0) return
-      setSessionHistory((prev) => {
-        let idx = -1
-        for (let i = 0; i < prev.length; i++) {
-          const m = prev[i]
-          if (m.playlistId === playlistId && isMmrPending(m) && (m.result === 'W' || m.result === 'L')) {
-            idx = i
-            break
-          }
-        }
-        if (idx === -1) return prev
-        const next = prev.slice()
-        // Ranked MMR only goes up on a win, so it settles the result (e.g. a rival
-        // quit while ahead: the scoreboard says loss, the game counted a win).
-        next[idx] = { ...next[idx], mmrDelta: delta, result: delta > 0 ? 'W' : 'L' }
-        return next
-      })
-    }
-
-    // Append a point to the playlist's MMR series for the sparkline (capped).
-    const pushMmrSeriesPoint = (playlistId, mmr) => {
-      if (!isMounted) return
-      setMmrSeries((prev) => {
-        const existing = prev[playlistId] || []
-        if (existing.length && existing[existing.length - 1] === mmr) return prev
-        const next = [...existing, mmr].slice(-60)
-        return { ...prev, [playlistId]: next }
-      })
-    }
-
-    // A single ranked match never swings MMR more than this. A larger jump means
-    // a bad baseline (stale tracker.gg cache, a wrong-playlist read, or several
-    // matches' updates merged) — resync the running MMR but DON'T pin a bogus
-    // +/-100 onto a match row.
-    const MAX_MATCH_MMR_DELTA = 50
-
-    const processMmrReading = (playlistId, mmr) => {
-      if (playlistId == null || typeof mmr !== 'number' || mmr <= 0) return
-      const track = mmrTrack.get(playlistId)
-      if (!track) {
-        // First reading this session for this playlist → session start MMR
-        const fresh = { start: mmr, current: mmr }
-        mmrTrack.set(playlistId, fresh)
-        pushMmrSessionState(playlistId, fresh)
-        pushMmrSeriesPoint(playlistId, mmr)
-        return
+    const readMyMmr = (profile, at = Date.now()) => {
+      for (const { id } of PLAYLISTS) {
+        const seg = profile.segments?.find((s) => s.type === 'playlist' && s.attributes?.playlistId === id)
+        readMmr(id, seg?.stats?.rating?.value, at, id === activePlaylistId)
       }
-      if (mmr === track.current) return
-      const delta = mmr - track.current
-      track.current = mmr
-      // Only attribute plausible per-match swings; huge jumps are data glitches.
-      if (Math.abs(delta) <= MAX_MATCH_MMR_DELTA) {
-        attributeMmrDelta(playlistId, delta)
-      } else {
-        addDebugInfo(`MMR jump ${delta > 0 ? '+' : ''}${delta} ignored (baseline resync)`)
-      }
-      pushMmrSessionState(playlistId, track)
-      pushMmrSeriesPoint(playlistId, mmr)
-    }
-
-    const readMainUserMmr = (profileData) => {
-      const mmr = readMmrFromProfile(profileData, activePlaylistId)
-      if (mmr != null) processMmrReading(activePlaylistId, mmr)
-    }
-
-    // Add the main user's final per-match stats to the session totals. MVP is
-    // the top scorer on the winning team (RL's own rule), counted if that's me.
-    const accumulateSessionStats = (players, me, winnerTeamNum) => {
-      if (!isMounted || !Array.isArray(players)) return
-      const mePlayer = players.find((p) => p?.PrimaryId === me) || null
-      let mvp = 0
-      if (winnerTeamNum === 0 || winnerTeamNum === 1) {
-        const winners = players.filter((p) => p?.TeamNum === winnerTeamNum)
-        const top = winners.reduce((a, b) => ((b?.Score || 0) > (a?.Score || 0) ? b : a), null)
-        if (top?.PrimaryId && top.PrimaryId === me) mvp = 1
-      }
-      setSessionStats((prev) => ({
-        goals: prev.goals + (mePlayer?.Goals || 0),
-        assists: prev.assists + (mePlayer?.Assists || 0),
-        saves: prev.saves + (mePlayer?.Saves || 0),
-        shots: prev.shots + (mePlayer?.Shots || 0),
-        score: prev.score + (mePlayer?.Score || 0),
-        demos: prev.demos + (mePlayer?.Demos || 0),
-        mvps: prev.mvps + mvp,
-      }))
-    }
-
-    // Push a live-feed entry (capped, newest first). `mine` highlights events
-    // involving the local user.
-    const pushFeedEvent = (item) => {
-      if (!isMounted) return
-      feedSeq += 1
-      const entry = { id: `f${feedSeq}`, ...item }
-      setEventFeed((prev) => [entry, ...prev].slice(0, 25))
     }
 
     // MMR updates ~1 min after a match. We can't read it at match end, so we
     // poll the main user's profile and react when the value actually changes.
     // Polling self-limits via pollDeadline so it stops when the app is idle.
+    // (With the window closed, watch_mmr in Rust does this.)
     const runMmrPoll = async () => {
-      if (!isMounted) return
       if (Date.now() > pollDeadline) {
-        if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+        clearInterval(pollTimer)
+        pollTimer = null
         return
       }
       if (!mainUserIdentifier || !mainUserPlatform || activePlaylistId == null) return
-      const { profile } = await fetchTrackerProfile(mainUserIdentifier, mainUserPlatform, trackedPlayerPrimaryId, mainUserName, true)
+      const pid = trackedPlayerPrimaryId
+      const { profile } = await fetchProfile(mainUserIdentifier, mainUserPlatform, pid, trackedPlayerName, true)
       if (!isMounted || !profile) return
-      if (trackedPlayerPrimaryId) {
-        setTrackerProfiles((prev) => ({ ...prev, [trackedPlayerPrimaryId]: profile }))
-      }
-      readMainUserMmr(profile)
+      setTrackerProfiles((prev) => ({ ...prev, [pid]: profile }))
+      readMyMmr(profile)
     }
 
-    const bumpMmrPolling = (windowMs) => {
-      pollDeadline = Math.max(pollDeadline, Date.now() + windowMs)
+    const bumpMmrPolling = (until) => {
+      if (until < Date.now()) return // a match from hours ago, recorded in the background
+      pollDeadline = Math.max(pollDeadline, until)
       if (!pollTimer) pollTimer = setInterval(runMmrPoll, DEMO ? 5000 : 45000)
     }
 
-    let searching = false // log the search once, not on every retry
-    const connectToAPI = async () => {
+    // Look up every real player of the current match, me first, one at a time and
+    // spaced out: tracker.gg lets a single request through and challenges a burst.
+    // A PID is "done" on success or a definitive 404; anything else retries later.
+    const lookupNext = () => {
+      clearTimeout(lookupTimer)
+      const players = latestStateData?.Players || []
+      // Wait until "me" is known so it goes first.
+      const meKnown = !!manualMeRef.current || targetVotes.size > 0 || latestStateAt - firstStateAt > 2000
+      if (!isMounted || !meKnown || inflight.size > 0) return
+      const pending = players
+        .filter((p) => p?.PrimaryId && !isBotId(p.PrimaryId) && !fetchedSet.has(p.PrimaryId))
+        .sort((a, b) => (b.PrimaryId === trackedPlayerPrimaryId) - (a.PrimaryId === trackedPlayerPrimaryId))
+      if (!pending.length) return
+      const time = Date.now()
+      const player = time >= gate && pending.find((p) => time >= (nextTry.get(p.PrimaryId) || 0))
+      if (!player) {
+        const next = Math.max(gate, Math.min(...pending.map((p) => nextTry.get(p.PrimaryId) || 0)))
+        lookupTimer = setTimeout(lookupNext, Math.max(100, next - time))
+        return
+      }
+      const pid = player.PrimaryId
+      const platform = getPlatformFromPrimaryId(pid)
+      const identifier = getTrackerIdentifier(player, platform)
+      // Fields not populated yet — a later state will have them.
+      if (!platform || !identifier) return
 
-      try {
-        if (!searching) addDebugInfo('Looking for the game (Stats API)…')
-        searching = true
-        setConnectionStatus('connecting')
-
-        const stream = DEMO ? createDemoStream(abortController.signal) : await openStatsStream(settings.statsPort, abortController.signal)
+      inflight.add(pid)
+      // My own lookup is always fresh: it sets the MMR baseline for the session
+      // graph and per-match deltas, so a stale cached value would skew them.
+      fetchProfile(identifier, platform, pid, player.Name || '', pid === trackedPlayerPrimaryId).then(({ profile, cached, status, retryAfter }) => {
+        inflight.delete(pid)
         if (!isMounted) return
-        if (!stream) {
-          // Game closed: stay on "connecting" and look again in a bit.
-          setTimeout(() => {
-            if (isMounted) connectToAPI()
-          }, 3000)
-          return
+        // Cache hits never touched tracker.gg, so they need no spacing.
+        gate = Date.now() + (status === 429 && retryAfter ? (retryAfter + 2) * 1000 : cached ? 0 : TRACKER_SPACING_MS)
+        if (profile) {
+          fetchedSet.add(pid)
+          setTrackerProfiles((prev) => ({ ...prev, [pid]: profile }))
+          // Capture the main user's MMR (session start / live value)
+          if (pid === trackedPlayerPrimaryId) readMyMmr(profile)
+        } else if (status === 404) {
+          fetchedSet.add(pid)
+          // Never replace a good profile from an earlier match with "not found".
+          setTrackerProfiles((prev) => (prev[pid] ? prev : { ...prev, [pid]: null }))
+        } else {
+          nextTry.set(pid, Date.now() + (retryAfter ? (retryAfter + 2) * 1000 : 20000))
+          addDebugInfo(`Ranks ${status || 'offline'}: ${identifier} (${platform}) — retrying later`)
+        }
+        lookupNext()
+      })
+    }
+
+    // Push a live-feed entry (capped, newest first). `mine` highlights events
+    // involving the local user.
+    const pushFeedEvent = (item) => {
+      feedSeq += 1
+      const entry = { id: `f${feedSeq}`, ...item }
+      setEventFeed((prev) => [entry, ...prev].slice(0, 25))
+    }
+
+    const newMatch = () => {
+      matchStartedAt = 0
+      matchSeenAt = 0
+      roundStarted = false
+      matchOutcomeRecorded = false
+      peakBlue = 0
+      peakOrange = 0
+      hadOpposingTeams = false
+      lastKnownWinner = null
+      maxPlayerCountThisMatch = 0
+    }
+
+    // Winner is a team number or null (unknown). MVP is the top scorer on the
+    // winning team (RL's own rule), counted if that's me.
+    const recordMatch = (matchKey, winner, result, blueScore, orangeScore, players, at, old) => {
+      const signature = `${matchKey}|${winner}|${blueScore}|${orangeScore}`
+      if (signature === lastMatchSignature) return
+      lastMatchSignature = signature
+      matchOutcomeRecorded = true
+      if (old) return
+      const me = resolveMe(players)
+      const mine = players.find((p) => p?.PrimaryId === me)
+      const top = players.filter((p) => p?.TeamNum === winner).reduce((a, b) => ((b?.Score || 0) > (a?.Score || 0) ? b : a), null)
+      addMatch({
+        id: `${at}-${blueScore}-${orangeScore}`,
+        startedAt: matchStartedAt || matchSeenAt || at,
+        endedAt: at,
+        blueScore,
+        orangeScore,
+        result,
+        playlistId: activePlaylistId,
+        stats: {
+          goals: mine?.Goals || 0, assists: mine?.Assists || 0, saves: mine?.Saves || 0, shots: mine?.Shots || 0,
+          score: mine?.Score || 0, demos: mine?.Demos || 0, mvps: top?.PrimaryId && top.PrimaryId === me ? 1 : 0,
+        },
+      })
+      // Watch for the post-match MMR update (~1 min later)
+      bumpMmrPolling(at + 6 * 60 * 1000)
+      addDebugInfo(`Match ${blueScore}-${orangeScore} → ${result || '?'}`)
+    }
+
+    // My team = the team of the resolved "me", falling back to the last one seen.
+    const myTeamIn = (players) => teamForPrimaryId(players, resolveMe(players)) ?? trackedTeamNum
+
+    const handleMessage = (message, at, old) => {
+      let data = message.Data
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data) } catch { /* leave as-is when not JSON */ }
+      }
+      const matchKey = data?.MatchGuid || currentMatchKey || 'no-guid'
+
+      switch (message.Event) {
+        case 'Connected':
+        case 'Disconnected':
+          newMatch()
+          currentMatchKey = ''
+          if (!old) {
+            setConnected(message.Event === 'Connected')
+            addDebugInfo(message.Event === 'Connected' ? '✓ Connected to the game' : 'The game closed the connection')
+          }
+          break
+
+        case 'MatchCreated':
+        case 'MatchInitialized':
+          newMatch()
+          currentMatchKey = data?.MatchGuid || `match-${at}`
+          fetchedSet.clear()
+          nextTry.clear()
+          gate = 0
+          setEventFeed([])
+          setPlaylistPick(null)
+          break
+
+        case 'RoundStarted':
+          roundStarted = true
+          matchStartedAt ||= at
+          currentMatchKey = matchKey
+          // Keep MMR fresh during the match (and capture start MMR if the
+          // match-start fetch missed it).
+          if (!old) bumpMmrPolling(at + 8 * 60 * 1000)
+          break
+
+        // Live feed: goals (rich) + selected statfeed events.
+        case 'GoalScored': {
+          const { Scorer: scorer, Assister: assister, GoalSpeed: speed } = data || {}
+          if (!scorer?.Name) break
+          pushFeedEvent({
+            icon: '⚽',
+            teamNum: scorer.TeamNum,
+            mine: !!trackedPlayerName && scorer.Name === trackedPlayerName,
+            key: assister?.Name ? 'feed.goalAssist' : 'feed.goal',
+            params: { name: scorer.Name, other: assister?.Name },
+            detail: typeof speed === 'number' && speed > 0 ? `${Math.round(speed)} km/h` : '',
+          })
+          break
+        }
+        case 'StatfeedEvent': {
+          const main = data?.MainTarget
+          const cfg = STATFEED_FEED[(data?.EventName || '').toLowerCase()]
+          if (!cfg || !main?.Name) break
+          pushFeedEvent({
+            icon: cfg.icon,
+            teamNum: main.TeamNum,
+            mine: !!trackedPlayerName && main.Name === trackedPlayerName,
+            key: cfg.key,
+            params: { name: main.Name, other: data.SecondaryTarget?.Name || '?' },
+            detail: '',
+          })
+          break
         }
 
-        searching = false
-        addDebugInfo('✓ Connected, reading data stream...')
-        setConnectionStatus('connected')
+        case 'MatchEnded': {
+          const teams = Array.isArray(data?.Teams) ? data.Teams : latestStateData?.Game?.Teams || []
+          const players = Array.isArray(data?.Players) ? data.Players : latestStateData?.Players || []
+          const blueScore = Math.max(teams.find((t) => t.TeamNum === 0)?.Score ?? 0, peakBlue)
+          const orangeScore = Math.max(teams.find((t) => t.TeamNum === 1)?.Score ?? 0, peakOrange)
 
-        const reader = stream.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        let firstStateAt = 0
-        let latestStateData = null
+          // Winner = the team left standing if the other side quit; otherwise
+          // the higher final score (Rocket League never ties). The plugin's
+          // WinnerTeamNum only breaks a tie in our captured scores.
+          let winner = hadOpposingTeams ? teamLeftStanding(players) : null
+          if (winner == null && blueScore !== orangeScore) winner = blueScore > orangeScore ? 0 : 1
+          else if (winner == null && (data?.WinnerTeamNum === 0 || data?.WinnerTeamNum === 1)) winner = data.WinnerTeamNum
+          if (winner == null) break
 
-        let lastEvent = ''
-        let lastMatchSignature = ''
-        let currentMatchKey = ''
-        let roundStarted = false
-        let matchOutcomeRecorded = false
-        let peakKnownBlueScore = 0
-        let peakKnownOrangeScore = 0
-        let hadOpposingTeams = false
-        let lastKnownWinnerTeamNum = null
-        const trackerFetchedSet = new Set()   // pid → resolved this match (profile or 404)
-        const trackerInflight = new Set()     // pid → fetch currently in flight
-        const trackerNextTry = new Map()      // pid → earliest time to retry after a failure
-        let trackerGate = 0                   // earliest time for the NEXT lookup of any player
-        const TRACKER_SPACING_MS = DEMO ? 0 : 4000
-
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) {
-            // The relay closed the stream — almost always because the game's
-            // Stats API socket isn't sending yet (RL not in a match, just
-            // launched, or it dropped the socket between matches). A clean end
-            // must reconnect too; otherwise the app sits "connected" forever and
-            // only a manual refresh revives it.
-            addDebugInfo('Stream ended — reconnecting...')
-            setConnectionStatus('connecting')
-            setTimeout(() => {
-              if (isMounted) connectToAPI()
-            }, 2000)
-            return
-          }
-
-          buffer += decoder.decode(value, { stream: true })
-          const extracted = extractMessages(buffer)
-          buffer = extracted.remaining
-
-          for (const rawMessage of relevantMessages(extracted.messages)) {
-            const line = rawMessage.trim()
-            if (!line) continue
-
-            try {
-              const message = JSON.parse(line)
-
-              if (typeof message.Data === 'string') {
-                try {
-                  message.Data = JSON.parse(message.Data)
-                } catch {
-                  // leave Data as-is when not JSON
-                }
-              }
-              
-              if (message.Event) {
-                if (message.Event !== lastEvent) {
-                  addDebugInfo(`Event: ${message.Event}`)
-                  lastEvent = message.Event
-                }
-              }
-
-              if (message.Event === 'MatchCreated' || message.Event === 'MatchInitialized') {
-                currentMatchKey = message.Data?.MatchGuid || currentMatchKey || `match-${Date.now()}`
-                roundStarted = false
-                matchOutcomeRecorded = false
-                peakKnownBlueScore = 0
-                peakKnownOrangeScore = 0
-                hadOpposingTeams = false
-                lastKnownWinnerTeamNum = null
-                trackerFetchedSet.clear()
-                trackerInflight.clear()
-                trackerNextTry.clear()
-                trackerGate = 0
-                maxPlayerCountThisMatch = 0
-                if (isMounted) {
-                  setEventFeed([])
-                  setPlaylistPick(null)
-                }
-              }
-
-              if (message.Event === 'RoundStarted') {
-                roundStarted = true
-                currentMatchKey = message.Data?.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || `match-${Date.now()}`
-                // Keep MMR fresh during the match (and capture start MMR if the
-                // match-start fetch missed it).
-                bumpMmrPolling(8 * 60 * 1000)
-              }
-
-              // Live feed: goals (rich) + selected statfeed events.
-              if (message.Event === 'GoalScored' && message.Data?.Scorer?.Name) {
-                const scorer = message.Data.Scorer
-                const assister = message.Data.Assister
-                const speed = message.Data.GoalSpeed
-                pushFeedEvent({
-                  icon: '⚽',
-                  teamNum: scorer.TeamNum,
-                  mine: !!trackedPlayerName && scorer.Name === trackedPlayerName,
-                  key: assister?.Name ? 'feed.goalAssist' : 'feed.goal',
-                  params: { name: scorer.Name, other: assister?.Name },
-                  detail: typeof speed === 'number' && speed > 0 ? `${Math.round(speed)} km/h` : '',
-                })
-              }
-
-              if (message.Event === 'StatfeedEvent' && message.Data?.MainTarget?.Name) {
-                const cfg = STATFEED_FEED[(message.Data.EventName || '').toLowerCase()]
-                if (cfg) {
-                  const main = message.Data.MainTarget
-                  const second = message.Data.SecondaryTarget
-                  pushFeedEvent({
-                    icon: cfg.icon,
-                    teamNum: main.TeamNum,
-                    mine: !!trackedPlayerName && main.Name === trackedPlayerName,
-                    key: cfg.key,
-                    params: { name: main.Name, other: second?.Name || '?' },
-                    detail: '',
-                  })
-                }
-              }
-
-              if (message.Event === 'MatchEnded' && message.Data) {
-                const eventTeams = Array.isArray(message.Data.Teams) ? message.Data.Teams : null
-                const snapshotTeams = Array.isArray(latestStateData?.Game?.Teams) ? latestStateData.Game.Teams : null
-                const teams = eventTeams || snapshotTeams || []
-                const eventPlayers = Array.isArray(message.Data.Players) ? message.Data.Players : null
-                const snapshotPlayers = Array.isArray(latestStateData?.Players) ? latestStateData.Players : null
-                const players = eventPlayers || snapshotPlayers || []
-
-                const eventBlueScore = teams.find((t) => t.TeamNum === 0)?.Score ?? 0
-                const eventOrangeScore = teams.find((t) => t.TeamNum === 1)?.Score ?? 0
-                const blueScore = Math.max(eventBlueScore, peakKnownBlueScore)
-                const orangeScore = Math.max(eventOrangeScore, peakKnownOrangeScore)
-                const matchKey = message.Data.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || 'no-guid'
-
-                // Winner = the team left standing if the other side quit; otherwise
-                // the higher final score (Rocket League never ties). The plugin's
-                // WinnerTeamNum only breaks a tie in our captured scores.
-                let winnerTeamNum = hadOpposingTeams ? teamLeftStanding(players) : null
-                if (winnerTeamNum == null && blueScore !== orangeScore) {
-                  winnerTeamNum = blueScore > orangeScore ? 0 : 1
-                } else if (winnerTeamNum == null && (message.Data.WinnerTeamNum === 0 || message.Data.WinnerTeamNum === 1)) {
-                  winnerTeamNum = message.Data.WinnerTeamNum
-                }
-
-                // My team = the team of the resolved "me" in this match.
-                const me = resolveMe(players)
-                let playerTeamNum = teamForPrimaryId(players, me)
-                if (playerTeamNum !== 0 && playerTeamNum !== 1) playerTeamNum = trackedTeamNum
-
-                if (winnerTeamNum === 0 || winnerTeamNum === 1) {
-                  const signature = `${matchKey}|${winnerTeamNum}|${blueScore}|${orangeScore}`
-                  if (signature !== lastMatchSignature) {
-                    lastMatchSignature = signature
-                    matchOutcomeRecorded = true
-
-                    const result = playerTeamNum === 0 || playerTeamNum === 1
-                      ? (winnerTeamNum === playerTeamNum ? 'W' : 'L')
-                      : null
-
-                    if (isMounted) {
-                      setSessionHistory((prev) => [
-                        {
-                          id: `${Date.now()}-${winnerTeamNum}-${blueScore}-${orangeScore}`,
-                          time: new Date().toLocaleTimeString(),
-                          blueScore,
-                          orangeScore,
-                          result,
-                          playlistId: activePlaylistId,
-                          mmrDelta: null,
-                          endedAt: Date.now(),
-                        },
-                        ...prev,
-                      ].slice(0, 25))
-                    }
-                    accumulateSessionStats(players, me, winnerTeamNum)
-                    // Watch for the post-match MMR update (~1 min later)
-                    bumpMmrPolling(6 * 60 * 1000)
-
-                    addDebugInfo(`Match ended ${blueScore}-${orangeScore} → ${result || '?'} (me team ${playerTeamNum}, winner ${winnerTeamNum})`)
-                  }
-                }
-              }
-
-              if (message.Event === 'MatchDestroyed') {
-                const matchKey = message.Data?.MatchGuid || currentMatchKey || latestStateData?.Game?.MatchGuid || 'no-guid'
-                // Copied now: the history update runs later, after the reset below zeroes the peaks.
-                const blueScore = peakKnownBlueScore
-                const orangeScore = peakKnownOrangeScore
-                const hadStarted = roundStarted || blueScore > 0 || orangeScore > 0
-
-                // Resolve my team from the last snapshot, falling back to the
-                // running trackedTeamNum.
-                const snapPlayers = Array.isArray(latestStateData?.Players) ? latestStateData.Players : []
-                let myTeam = teamForPrimaryId(snapPlayers, resolveMe(snapPlayers))
-                if (myTeam !== 0 && myTeam !== 1) myTeam = trackedTeamNum
-                const canResolvePlayerTeam = myTeam === 0 || myTeam === 1
-
-                if (!matchOutcomeRecorded && hadStarted && canResolvePlayerTeam && hadOpposingTeams) {
-                  const signature = `${matchKey}|destroyed|${blueScore}|${orangeScore}`
-                  if (signature !== lastMatchSignature) {
-                    lastMatchSignature = signature
-                    const winner = teamLeftStanding(snapPlayers) ?? lastKnownWinnerTeamNum
-                    const result = winner === 0 || winner === 1 ? (winner === myTeam ? 'W' : 'L') : 'L'
-
-                    if (isMounted) {
-                      setSessionHistory((prev) => [
-                        {
-                          id: `${Date.now()}-destroyed-${blueScore}-${orangeScore}`,
-                          time: new Date().toLocaleTimeString(),
-                          blueScore,
-                          orangeScore,
-                          result,
-                          playlistId: activePlaylistId,
-                          mmrDelta: null,
-                          endedAt: Date.now(),
-                        },
-                        ...prev,
-                      ].slice(0, 25))
-                    }
-                    accumulateSessionStats(snapPlayers, resolveMe(snapPlayers), winner)
-                    // Watch for the post-match MMR update (~1 min later)
-                    bumpMmrPolling(6 * 60 * 1000)
-
-                    addDebugInfo(`Match destroyed early: counted as ${result === 'W' ? 'win' : 'loss'} (${blueScore}-${orangeScore})`)
-                  }
-                }
-
-                currentMatchKey = ''
-                roundStarted = false
-                matchOutcomeRecorded = false
-                peakKnownBlueScore = 0
-                peakKnownOrangeScore = 0
-                hadOpposingTeams = false
-                lastKnownWinnerTeamNum = null
-              }
-               
-              if (message.Event === 'UpdateState' && message.Data) {
-                firstStateAt ||= Date.now()
-                if (isStale(lastActivity)) resetSession()
-                lastActivity = Date.now()
-                if (isMounted) {
-                  latestStateData = message.Data
-                  updateTrackedPlayer(message.Data)
-                  const statePlayers = Array.isArray(message.Data?.Players) ? message.Data.Players : []
-                  const stateTeams = Array.isArray(message.Data?.Game?.Teams) ? message.Data.Game.Teams : []
-                  const teamsPresent = new Set(
-                    statePlayers
-                      .map((p) => p?.TeamNum)
-                      .filter((teamNum) => teamNum === 0 || teamNum === 1)
-                  )
-                  if (teamsPresent.has(0) && teamsPresent.has(1)) {
-                    hadOpposingTeams = true
-                  }
-                  const liveBlueScore = stateTeams.find((t) => t.TeamNum === 0)?.Score ?? 0
-                  const liveOrangeScore = stateTeams.find((t) => t.TeamNum === 1)?.Score ?? 0
-                  peakKnownBlueScore = Math.max(peakKnownBlueScore, liveBlueScore)
-                  peakKnownOrangeScore = Math.max(peakKnownOrangeScore, liveOrangeScore)
-                  const detectedWinnerTeamNum = getWinnerTeamNumFromState(message.Data)
-                  if (detectedWinnerTeamNum === 0 || detectedWinnerTeamNum === 1) {
-                    lastKnownWinnerTeamNum = detectedWinnerTeamNum
-                  }
-                  currentMatchKey = message.Data?.Game?.MatchGuid || currentMatchKey
-
-                  // Detect the playlist being played from the peak player count
-                  // (robust against leavers). Used for the main user's MMR tracking.
-                  if (statePlayers.length > maxPlayerCountThisMatch) {
-                    maxPlayerCountThisMatch = statePlayers.length
-                  }
-                  const detectedPlaylist = detectPlaylistId(maxPlayerCountThisMatch)
-                  if (detectedPlaylist != null) {
-                    activePlaylistId = detectedPlaylist
-                    setDetectedPlaylistId(detectedPlaylist)
-                  }
-
-                  // Fetch tracker.gg profile for every real player, me first.
-                  // A PID is "done" on success or a definitive 404. Any other
-                  // failure (tracker.gg rate limit, network) retries after a
-                  // delay — NOT on the next UpdateState, which arrives many times
-                  // a second and used to burn every retry in under a second.
-                  // One lookup at a time, spaced out: tracker.gg lets a single request
-                  // through and challenges a burst, so a burst made the user's own rank
-                  // lose the race. We also wait until "me" is known so it goes first.
-                  const meKnown = !!manualMeRef.current || targetVotes.size > 0 || Date.now() - firstStateAt > 2000
-                  const queueOrder = [...statePlayers].sort(
-                    (a, b) => (b?.PrimaryId === trackedPlayerPrimaryId) - (a?.PrimaryId === trackedPlayerPrimaryId)
-                  )
-                  for (const player of queueOrder) {
-                    const pid = player?.PrimaryId
-                    if (!pid || isBotId(pid)) continue
-                    if (trackerFetchedSet.has(pid) || trackerInflight.has(pid)) continue
-                    if (Date.now() < (trackerNextTry.get(pid) || 0)) continue
-                    if (!meKnown || trackerInflight.size > 0 || Date.now() < trackerGate) break
-
-                    const platform = getPlatformFromPrimaryId(pid)
-                    const identifier = getTrackerIdentifier(player, platform)
-                    // Fields not populated yet — a later UpdateState will have them.
-                    if (!platform || !identifier) continue
-
-                    trackerInflight.add(pid)
-                    // My own lookup is always fresh: it sets the MMR baseline for the session
-                    // graph and per-match deltas, so a stale cached value would skew them.
-                    fetchTrackerProfile(identifier, platform, pid, player.Name || '', pid === trackedPlayerPrimaryId).then(({ profile, cached, status, retryAfter }) => {
-                      trackerInflight.delete(pid)
-                      // Cache hits never touched tracker.gg, so they need no spacing.
-                      trackerGate = Date.now() + (status === 429 && retryAfter ? (retryAfter + 2) * 1000 : cached ? 0 : TRACKER_SPACING_MS)
-                      if (!isMounted) return
-                      if (profile) {
-                        trackerFetchedSet.add(pid)
-                        setTrackerProfiles((prev) => ({ ...prev, [pid]: profile }))
-                        // Capture the main user's MMR (session start / live value)
-                        if (pid === trackedPlayerPrimaryId) readMainUserMmr(profile)
-                      } else if (status === 404) {
-                        trackerFetchedSet.add(pid)
-                        // Never replace a good profile from an earlier match with "not found".
-                        setTrackerProfiles((prev) => (prev[pid] ? prev : { ...prev, [pid]: null }))
-                      } else {
-                        trackerNextTry.set(pid, Date.now() + (retryAfter ? (retryAfter + 2) * 1000 : 20000))
-                        addDebugInfo(`Tracker ${status || 'offline'}: ${identifier} (${platform}) — retrying later`)
-                      }
-                    })
-                    break // next player on a later frame, after the spacing
-                  }
-
-                  latestToPaint = message.Data
-                  paint()
-                  setError(null)
-                }
-              }
-            } catch (e) {
-              // Log parse errors for debugging
-              const preview = line.substring(0, 50)
-              console.warn('Parse error on line:', preview, e.message)
-            }
-          }
+          const team = myTeamIn(players)
+          recordMatch(matchKey, winner, team == null ? null : winner === team ? 'W' : 'L', blueScore, orangeScore, players, at, old)
+          break
         }
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          addDebugInfo('Connection closed')
-          return
-        }
-        addDebugInfo(`✗ Error: ${err.message}`)
-        setConnectionStatus('error')
-        setError(t('error.relay', { msg: err.message }))
-        
-        // Reconnect after 3 seconds
-        setTimeout(() => {
-          if (isMounted) {
-            connectToAPI()
+
+        case 'MatchDestroyed': {
+          const hadStarted = roundStarted || peakBlue > 0 || peakOrange > 0
+          const players = latestStateData?.Players || []
+          const team = myTeamIn(players)
+          // Left before the end: the winner is whoever was ahead, and a tie is a loss.
+          if (!matchOutcomeRecorded && hadStarted && team != null && hadOpposingTeams) {
+            const winner = teamLeftStanding(players) ?? lastKnownWinner
+            recordMatch(matchKey, winner, winner === team ? 'W' : 'L', peakBlue, peakOrange, players, at, old)
           }
-        }, 3000)
+          newMatch()
+          currentMatchKey = ''
+          break
+        }
+
+        case 'UpdateState': {
+          if (!data) break
+          latestStateData = data
+          latestStateAt = at
+          firstStateAt ||= at
+          matchSeenAt ||= at
+          latestToPaint = data
+          if (!old) touchSession(at)
+          updateTrackedPlayer(data)
+          const players = Array.isArray(data.Players) ? data.Players : []
+          const teams = Array.isArray(data.Game?.Teams) ? data.Game.Teams : []
+          if (players.some((p) => p?.TeamNum === 0) && players.some((p) => p?.TeamNum === 1)) hadOpposingTeams = true
+          const blue = teams.find((t) => t.TeamNum === 0)?.Score ?? 0
+          const orange = teams.find((t) => t.TeamNum === 1)?.Score ?? 0
+          peakBlue = Math.max(peakBlue, blue)
+          peakOrange = Math.max(peakOrange, orange)
+          if (blue !== orange) lastKnownWinner = blue > orange ? 0 : 1
+          else if (data.Game?.bHasWinner && data.Game.Winner) {
+            lastKnownWinner = teams.find((t) => t?.Name?.toLowerCase() === data.Game.Winner.toLowerCase())?.TeamNum ?? lastKnownWinner
+          }
+          currentMatchKey = data.MatchGuid || data.Game?.MatchGuid || currentMatchKey
+
+          // Detect the playlist being played from the peak player count
+          // (robust against leavers). Used for the main user's MMR tracking.
+          maxPlayerCountThisMatch = Math.max(maxPlayerCountThisMatch, players.length)
+          const detected = detectPlaylistId(maxPlayerCountThisMatch)
+          if (detected != null) {
+            activePlaylistId = detected
+            setDetectedPlaylistId(detected)
+          }
+          break
+        }
+
+        // Your MMR, read by Rust while there was no window.
+        case 'Mmr':
+          if (!old) readMyMmr(data.prime ? skillsProfile(data.prime) : { segments: data.tracker }, at)
+          break
       }
     }
 
-    connectToAPI()
+    const handleBatch = (batch) => {
+      if (!isMounted) return
+      for (const { at, old, msg } of batch) {
+        try {
+          handleMessage(msg, at, old)
+        } catch (err) {
+          console.warn('Message ignored:', msg?.Event, err)
+        }
+      }
+      paint()
+      lookupNext()
+    }
+
+    let stopDemo = null
+    // Deferred so that React's double mount in development only attaches once.
+    const start = setTimeout(() => {
+      if (DEMO) {
+        stopDemo = startDemo((msg) => handleBatch([{ at: Date.now(), old: false, msg }]))
+        return
+      }
+      const onMessages = new Channel()
+      onMessages.onmessage = handleBatch
+      invoke('attach', { onMessages }).then((online) => isMounted && setConnected(online))
+    })
 
     return () => {
       isMounted = false
-      abortController.abort()
+      clearTimeout(start)
+      stopDemo?.()
       document.removeEventListener('visibilitychange', paint)
-      if (pollTimer) clearInterval(pollTimer)
+      clearInterval(pollTimer)
+      clearTimeout(lookupTimer)
     }
-    // The stream loop runs once, and again only if the game's port changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.statsPort])
+  }, [])
 
-  const selectedPlaylistId = playlistPick ?? detectedPlaylistId ?? mmrActivePlaylist ?? 11
+  const selectedPlaylistId = playlistPick ?? detectedPlaylistId ?? 11
   const limited = trackerLimitedUntil > now
   const limitedMins = Math.max(1, Math.ceil((trackerLimitedUntil - now) / 60000))
 
@@ -927,15 +628,15 @@ function App() {
     </div>
   )
 
-  const connLabel = t(connectionStatus === 'connected' ? (matchData ? 'conn.live' : 'conn.connected') : connectionStatus === 'connecting' ? 'conn.connecting' : 'conn.offline')
+  const connLabel = t(connected ? (matchData ? 'conn.live' : 'conn.connected') : 'conn.connecting')
 
   return (
-    <div className="app">
+    <div className="app" style={{ '--boost': BOOST_MOTION[settings.refresh] }}>
       {DEMO && <DemoPanel />}
       <header className="topbar">
         <h1 className="brand"><img src="/logo.svg" alt="" width="26" height="26" />RL Match <b>Pulse</b></h1>
         <div className="tabs-slot">
-        {matchData && !showSettings && (
+        {matchData && view === 'match' && (
           <div className="tabs" role="group" aria-label={t('tabs.label')}>
             {PLAYLISTS.map((p) => (
               <button
@@ -953,14 +654,15 @@ function App() {
         )}
         </div>
         <div className="topbar-right">
-          <div className="tabs">
-            <button type="button" className={showSettings ? 'tab active' : 'tab'} aria-expanded={showSettings} aria-controls="settings" onClick={() => setShowSettings((v) => !v)}>{t('settings.open')}</button>
-          </div>
-          <div className={`conn ${connectionStatus}`}><i />{connLabel}</div>
+          <nav className="tabs" aria-label={t('nav.label')}>
+            {['match', 'history', 'settings'].map((v) => (
+              <button key={v} type="button" className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => setView(v)}>{t(`nav.${v}`)}</button>
+            ))}
+          </nav>
+          <div className={`conn ${connected ? 'connected' : 'connecting'}`}><i />{connLabel}</div>
         </div>
       </header>
 
-      {error && <div className="notice error" role="alert">{error}</div>}
       {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (
         <div className="notice warn" role="status">
@@ -968,8 +670,10 @@ function App() {
         </div>
       )}
 
-      {showSettings ? (
-        <Settings settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={resetSession} onForgetMe={forgetMe} onClose={() => setShowSettings(false)} />
+      {view === 'settings' ? (
+        <Settings settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={() => { resetSession(); setEventFeed([]) }} onForgetMe={forgetMe} onClose={() => setView('match')} />
+      ) : view === 'history' ? (
+        <History />
       ) : matchData ? (
         <main className={settings.showSession ? 'layout' : 'layout solo'}>
           <section className="live">
@@ -981,16 +685,12 @@ function App() {
             {settings.showFeed && eventFeed.length > 0 && <Feed eventFeed={eventFeed} lang={lang} />}
           </section>
           {settings.showSession && (
-            <Session
-              sessionHistory={sessionHistory} sessionStats={sessionStats} sessionStartedAt={sessionStartedAt}
-              mmrSession={mmrSession} mmrActivePlaylist={mmrActivePlaylist} mmrSeries={mmrSeries}
-              now={now} lang={lang} onReset={resetSession}
-            />
+            <Session now={now} lang={lang} onOpenHistory={openHistory} />
           )}
         </main>
       ) : (
         <main className="waiting">
-          <div className="waiting-title">{t(connectionStatus === 'connected' ? 'wait.connected' : connectionStatus === 'connecting' ? 'wait.connecting' : 'wait.offline')}</div>
+          <div className="waiting-title">{t(connected ? 'wait.connected' : 'wait.connecting')}</div>
           <p className="muted">{t('wait.help')}</p>
           {!DEMO && <a className="btn demo-link" href="?demo">{t('wait.demo')}</a>}
           <details className="debug">

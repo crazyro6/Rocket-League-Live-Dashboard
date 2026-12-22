@@ -2,7 +2,7 @@
 // con token de Prime los saca de Prime; sin él, de tracker.gg (vía curl en Rust).
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
-import { checkPrime, getPrimeProfile } from './prime.js'
+import { checkPrime, getPrimeProfile, toPlayerId } from './prime.js'
 
 const TOKEN_KEY = 'rl-prime-token'
 export const getPrimeToken = () => localStorage.getItem(TOKEN_KEY) || ''
@@ -110,6 +110,22 @@ function getTracker(platform, identifier, fresh) {
   inflight.set(key, job)
   job.then(() => inflight.delete(key), () => inflight.delete(key))
   return job
+}
+
+// De dónde leer tu MMR sin la ventana abierta (lo hace Rust tras cada partida).
+const ME_KEY = 'rl-mmr-source'
+export async function rememberMe({ primaryId, name, platform, identifier }) {
+  const token = getPrimeToken()
+  let playerId = primaryId.startsWith('Epic|') ? primaryId : null
+  if (!playerId && token) playerId = await toPlayerId({ token, fetch: tauriFetch }, primaryId, name).catch(() => null)
+  const segment = TRACKER_PLATFORM_MAP[platform]
+  localStorage.setItem(ME_KEY, JSON.stringify({ playerId, url: segment ? `${TRACKER_BASE}/${segment}/${encodeURIComponent(identifier)}` : null }))
+}
+export function getMmrSource() {
+  const { playerId, url } = JSON.parse(localStorage.getItem(ME_KEY) || '{}')
+  const token = getPrimeToken()
+  if (token) return playerId ? { kind: 'prime', token, playerId } : null
+  return url ? { kind: 'tracker', url } : null
 }
 
 // -> { data, cache }. Rechaza con .status (+ .retryAfter), como hacía /tracker.
