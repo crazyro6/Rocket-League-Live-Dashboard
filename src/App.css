@@ -24,6 +24,8 @@
 .conn.error i { background: var(--neg); }
 
 .notice { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; border: 1px solid; }
+.notice.info { color: var(--muted); background: var(--surface); border-color: var(--border); }
+.notice a, .setup a { color: var(--accent); }
 .notice.warn { color: #fcd34d; background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.3); }
 .notice.error { color: var(--neg); background: rgba(248, 113, 113, 0.08); border-color: rgba(248, 113, 113, 0.3); }
 

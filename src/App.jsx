@@ -628,6 +628,7 @@ function App() {
     </div>
   )
 
+  const setupLink = <a href={t('setup.url')} target="_blank" rel="noreferrer">{t('setup.link')}</a>
   const connLabel = t(connected ? (matchData ? 'conn.live' : 'conn.connected') : 'conn.connecting')
 
   return (
@@ -670,6 +671,8 @@ function App() {
         </div>
       )}
 
+      {view === 'match' && matchData && !connected && <div className="notice info" role="status">{t('notice.offline')} {setupLink}</div>}
+
       {view === 'settings' ? (
         <Settings settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={() => { resetSession(); setEventFeed([]) }} onForgetMe={forgetMe} onClose={() => setView('match')} />
       ) : view === 'history' ? (
@@ -692,6 +695,7 @@ function App() {
         <main className="waiting">
           <div className="waiting-title">{t(connected ? 'wait.connected' : 'wait.connecting')}</div>
           <p className="muted">{t('wait.help')}</p>
+          {!connected && <p className="setup">{setupLink}</p>}
           {!DEMO && <a className="btn demo-link" href="?demo">{t('wait.demo')}</a>}
           <details className="debug">
             <summary>{t('wait.log')}</summary>
