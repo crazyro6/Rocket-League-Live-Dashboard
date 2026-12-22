@@ -1,70 +1,28 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import './App.css'
 import Scoreboard from './components/Scoreboard'
 import PlayerCard from './components/PlayerCard'
-import Sparkline from './components/Sparkline'
+import Session from './components/Session'
+import Feed from './components/Feed'
+import Settings from './components/Settings'
 import DemoPanel from './components/DemoPanel'
 import { DEMO, createDemoStream, demoProfile } from './demo'
-import { t, getLang, setLang, useLang } from './i18n'
+import { t, useLang } from './i18n'
 import { openStatsStream } from './statsStream'
-import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart'
-import { lookupRanks, getPrimeToken, setPrimeToken } from './ranks'
-
-const PLAYLISTS = [
-  { id: 10, label: '1v1' },
-  { id: 11, label: '2v2' },
-  { id: 13, label: '3v3' },
-]
-
-function extractMessages(buffer) {
-  const messages = []
-
-  if (buffer.includes('\n')) {
-    const lines = buffer.split(/\r?\n/)
-    const remaining = lines.pop()
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (trimmed) messages.push(trimmed)
-    }
-    return { messages, remaining }
-  }
-
-  if (buffer.includes('\0')) {
-    const parts = buffer.split('\0')
-    const remaining = parts.pop()
-    for (const part of parts) {
-      const trimmed = part.trim()
-      if (trimmed) messages.push(trimmed)
-    }
-    return { messages, remaining }
-  }
-
-  let depth = 0
-  let start = -1
-  let remaining = buffer
-  for (let i = 0; i < buffer.length; i++) {
-    if (buffer[i] === '{') {
-      if (depth === 0) start = i
-      depth++
-    } else if (buffer[i] === '}') {
-      depth--
-      if (depth === 0 && start !== -1) {
-        messages.push(buffer.slice(start, i + 1))
-        remaining = buffer.slice(i + 1)
-        start = -1
-      }
-    }
-  }
-
-  return { messages, remaining }
-}
+import { extractMessages, relevantMessages } from './messages'
+import { getSettings, useSettings, pushPrefs } from './settings'
+import { PLAYLISTS, isMmrPending } from './session'
+import { lookupRanks } from './ranks'
 
 // --- Session persistence ---
 // The session (history, MMR, started time) survives page refreshes. It is
-// auto-reset only when the last activity was a long time ago (a fresh play
-// session), or when the user clicks "New session".
+// auto-reset only when the last activity was a long time ago (settings.idleHours),
+// or when the user clicks "New session".
 const SESSION_KEY = 'rl-session-v1'
-const SESSION_MAX_IDLE_MS = 6 * 60 * 60 * 1000 // 6h gap → treat as a new session
+const isStale = (since) => {
+  const hours = getSettings().idleHours
+  return hours > 0 && Date.now() - since > hours * 60 * 60 * 1000
+}
 
 // StatfeedEvent names we surface in the live feed (keyed lowercase). Goals are
 // handled via the richer GoalScored event; assists/shots/etc. are too noisy.
@@ -78,11 +36,6 @@ const STATFEED_FEED = {
   mvp: { icon: '🏆', key: 'feed.mvp' },
 }
 
-// A match's MMR change is "pending" for a while after it ends; after that we
-// give up (casual game, or tracker.gg never showed a change) and show "—".
-const MMR_PENDING_MS = 10 * 60 * 1000
-const isMmrPending = (m, now = Date.now()) => m.mmrDelta == null && m.playlistId != null && now - (m.endedAt || 0) < MMR_PENDING_MS
-
 function loadSession() {
   if (DEMO) return null // demo always starts clean and never touches the real session
   try {
@@ -90,12 +43,14 @@ function loadSession() {
     if (!raw) return null
     const data = JSON.parse(raw)
     if (!data || typeof data.savedAt !== 'number') return null
-    if (Date.now() - data.savedAt > SESSION_MAX_IDLE_MS) return null // stale → start fresh
+    if (isStale(data.savedAt)) return null // start fresh
     return data
   } catch {
     return null
   }
 }
+
+const EMPTY_STATS = { goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0, mvps: 0 }
 
 function App() {
   // Restore any saved session once on mount (null if none / too old).
@@ -121,15 +76,12 @@ function App() {
   const [trackerLimitedUntil, setTrackerLimitedUntil] = useState(0)
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
   const [showSettings, setShowSettings] = useState(false)
-  const [tokenDraft, setTokenDraft] = useState(getPrimeToken)
-  const [autostart, setAutostart] = useState(null) // null = not read yet
+  const settings = useSettings()
   useEffect(() => {
-    if (showSettings && !DEMO) isAutostartEnabled().then(setAutostart, () => setAutostart(null))
-  }, [showSettings])
-  const toggleAutostart = async (on) => {
-    try { await (on ? enableAutostart() : disableAutostart()) } catch (err) { console.warn('autostart:', err) }
-    setAutostart(await isAutostartEnabled().catch(() => null))
-  }
+    pushPrefs()
+    document.addEventListener('visibilitychange', pushPrefs)
+    return () => document.removeEventListener('visibilitychange', pushPrefs)
+  }, [settings, lang])
   // Playlist shown in the rank cards: the one auto-detected from the player
   // count, unless the user picked another tab for this match.
   const [detectedPlaylistId, setDetectedPlaylistId] = useState(null)
@@ -139,7 +91,6 @@ function App() {
   const [mmrSession, setMmrSession] = useState(() => bootSession?.mmrSession || {})
   const [mmrActivePlaylist, setMmrActivePlaylist] = useState(() => bootSession?.mmrActivePlaylist ?? null)
   // Cumulative gameplay stats for the main user this session.
-  const EMPTY_STATS = { goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0, mvps: 0 }
   const [sessionStats, setSessionStats] = useState(() => ({ ...EMPTY_STATS, ...(bootSession?.sessionStats || {}) }))
   // Per-playlist MMR value series for the sparkline: { [playlistId]: number[] }
   const [mmrSeries, setMmrSeries] = useState(() => bootSession?.mmrSeries || {})
@@ -207,7 +158,7 @@ function App() {
   }, [sessionHistory, sessionStartedAt, mmrSession, mmrActivePlaylist, myPrimaryId, sessionStats, mmrSeries])
 
   // Start a brand new session (keeps your "me" identity).
-  const resetSession = () => {
+  const resetSession = useCallback(() => {
     mmrTrackRef.current.clear()
     setSessionHistory([])
     setMmrSession({})
@@ -221,10 +172,14 @@ function App() {
     } catch {
       // ignore
     }
+  }, [])
+
+  const forgetMe = () => {
+    manualMeRef.current = ''
+    try { localStorage.removeItem('rl-me-primary-id') } catch { /* ignore */ }
   }
 
   const addDebugInfo = (msg) => {
-    console.log(msg)
     setDebugInfo(prev => [...prev.slice(-6), `${new Date().toLocaleTimeString()}: ${msg}`])
   }
 
@@ -247,6 +202,16 @@ function App() {
     let pollTimer = null
     let pollDeadline = 0                 // keep polling MMR until this timestamp
     let feedSeq = 0                      // monotonic id for live feed entries
+    let lastActivity = bootSession?.savedAt ?? Date.now() // the app can live in the tray for days
+
+    // Only the newest state is ever painted, and none while nobody can see it.
+    let latestToPaint = null
+    const paint = () => {
+      if (document.hidden || !latestToPaint) return
+      setMatchData(latestToPaint)
+      latestToPaint = null
+    }
+    document.addEventListener('visibilitychange', paint)
 
     // "Me" detection. The camera target (Game.Target) follows the local player
     // during their own play and only briefly an opponent during a goal replay,
@@ -551,7 +516,7 @@ function App() {
         searching = true
         setConnectionStatus('connecting')
 
-        const stream = DEMO ? createDemoStream(abortController.signal) : await openStatsStream(abortController.signal)
+        const stream = DEMO ? createDemoStream(abortController.signal) : await openStatsStream(settings.statsPort, abortController.signal)
         if (!isMounted) return
         if (!stream) {
           // Game closed: stay on "connecting" and look again in a bit.
@@ -568,12 +533,10 @@ function App() {
         const reader = stream.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
-        let messageCount = 0
-        let updateStateCount = 0
+        let firstStateAt = 0
         let latestStateData = null
 
         let lastEvent = ''
-        let lastProgressCount = -1
         let lastMatchSignature = ''
         let currentMatchKey = ''
         let roundStarted = false
@@ -608,11 +571,10 @@ function App() {
           const extracted = extractMessages(buffer)
           buffer = extracted.remaining
 
-          for (const rawMessage of extracted.messages) {
+          for (const rawMessage of relevantMessages(extracted.messages)) {
             const line = rawMessage.trim()
             if (!line) continue
 
-            messageCount++
             try {
               const message = JSON.parse(line)
 
@@ -806,7 +768,9 @@ function App() {
               }
                
               if (message.Event === 'UpdateState' && message.Data) {
-                updateStateCount++
+                firstStateAt ||= Date.now()
+                if (isStale(lastActivity)) resetSession()
+                lastActivity = Date.now()
                 if (isMounted) {
                   latestStateData = message.Data
                   updateTrackedPlayer(message.Data)
@@ -849,7 +813,7 @@ function App() {
                   // One lookup at a time, spaced out: tracker.gg lets a single request
                   // through and challenges a burst, so a burst made the user's own rank
                   // lose the race. We also wait until "me" is known so it goes first.
-                  const meKnown = !!manualMeRef.current || targetVotes.size > 0 || updateStateCount > 120
+                  const meKnown = !!manualMeRef.current || targetVotes.size > 0 || Date.now() - firstStateAt > 2000
                   const queueOrder = [...statePlayers].sort(
                     (a, b) => (b?.PrimaryId === trackedPlayerPrimaryId) - (a?.PrimaryId === trackedPlayerPrimaryId)
                   )
@@ -890,11 +854,8 @@ function App() {
                     break // next player on a later frame, after the spacing
                   }
 
-                  const playerCount = message.Data.Players?.length || 0
-                  if (updateStateCount % 20 === 0) {
-                    addDebugInfo(`✓ UpdateState #${updateStateCount}: ${playerCount} players`)
-                  }
-                  setMatchData(message.Data)
+                  latestToPaint = message.Data
+                  paint()
                   setError(null)
                 }
               }
@@ -903,11 +864,6 @@ function App() {
               const preview = line.substring(0, 50)
               console.warn('Parse error on line:', preview, e.message)
             }
-          }
-          
-          if (messageCount > 0 && messageCount % 50 === 0 && messageCount !== lastProgressCount) {
-            addDebugInfo(`...${messageCount} messages received...`)
-            lastProgressCount = messageCount
           }
         }
       } catch (err) {
@@ -933,53 +889,12 @@ function App() {
     return () => {
       isMounted = false
       abortController.abort()
+      document.removeEventListener('visibilitychange', paint)
       if (pollTimer) clearInterval(pollTimer)
     }
-    // bootSession is set once on mount and never changes; the stream loop should
-    // run a single time.
+    // The stream loop runs once, and again only if the game's port changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-
-  const wins = sessionHistory.filter((m) => m.result === 'W').length
-  const losses = sessionHistory.filter((m) => m.result === 'L').length
-
-  const activeMmr = mmrActivePlaylist != null ? mmrSession[mmrActivePlaylist] : null
-  const mmrTotal = activeMmr ? activeMmr.current - activeMmr.start : 0
-  const sessionPlaylistLabel = PLAYLISTS.find((p) => p.id === mmrActivePlaylist)?.label || ''
-  const fmtDelta = (n) => `${n > 0 ? '+' : ''}${n}`
-  const sign = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '')
-
-  let streakType = null
-  let streakCount = 0
-  for (const match of sessionHistory) {
-    if (match.result !== 'W' && match.result !== 'L') break
-    if (!streakType) streakType = match.result
-    if (match.result !== streakType) break
-    streakCount++
-  }
-
-  const totalGames = sessionHistory.length
-  const decided = wins + losses
-  const winRate = decided > 0 ? Math.round((wins / decided) * 100) : 0
-  const shootingPct = sessionStats.shots > 0 ? Math.round((sessionStats.goals / sessionStats.shots) * 100) : 0
-  const perGame = (n) => (totalGames > 0 ? (n / totalGames).toFixed(1) : '0.0')
-
-  let bestWinStreak = 0
-  let curWinRun = 0
-  for (let i = sessionHistory.length - 1; i >= 0; i--) {
-    const r = sessionHistory[i].result
-    if (r === 'W') {
-      curWinRun++
-      if (curWinRun > bestWinStreak) bestWinStreak = curWinRun
-    } else if (r === 'L') {
-      curWinRun = 0
-    }
-  }
-
-  const activeSeries = mmrActivePlaylist != null ? (mmrSeries[mmrActivePlaylist] || []) : []
-  const mmrPeak = activeSeries.length ? Math.max(...activeSeries) : null
-  const mmrFloor = activeSeries.length ? Math.min(...activeSeries) : null
+  }, [settings.statsPort])
 
   const selectedPlaylistId = playlistPick ?? detectedPlaylistId ?? mmrActivePlaylist ?? 11
   const limited = trackerLimitedUntil > now
@@ -1002,8 +917,10 @@ function App() {
             playlistId={selectedPlaylistId}
             isMe={!!p.PrimaryId && p.PrimaryId === myPrimaryId}
             onSelectMe={handleSelectMe}
-            showBoost={boostTeam != null && p.TeamNum === boostTeam}
+            showBoost={settings.showBoost && boostTeam != null && p.TeamNum === boostTeam}
+            showCareer={settings.showCareer}
             limited={limited}
+            lang={lang}
             isBot={!p.PrimaryId || /^unknown\|/i.test(p.PrimaryId) || p.PrimaryId.split('|')[1] === '0'}
           />
         ))}
@@ -1016,9 +933,9 @@ function App() {
     <div className="app">
       {DEMO && <DemoPanel />}
       <header className="topbar">
-        <h1 className="brand">Rocket League <b>Pulse</b></h1>
+        <h1 className="brand"><img src="/logo.svg" alt="" width="26" height="26" />RL Match <b>Pulse</b></h1>
         <div className="tabs-slot">
-        {matchData && (
+        {matchData && !showSettings && (
           <div className="tabs" role="group" aria-label={t('tabs.label')}>
             {PLAYLISTS.map((p) => (
               <button
@@ -1039,31 +956,10 @@ function App() {
           <div className="tabs">
             <button type="button" className={showSettings ? 'tab active' : 'tab'} aria-expanded={showSettings} aria-controls="settings" onClick={() => setShowSettings((v) => !v)}>{t('settings.open')}</button>
           </div>
-          <div className="tabs" role="group" aria-label={t('lang.label')}>
-            {['es', 'en'].map((l) => (
-              <button key={l} type="button" className={lang === l ? 'tab active' : 'tab'} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
-            ))}
-          </div>
           <div className={`conn ${connectionStatus}`}><i />{connLabel}</div>
         </div>
       </header>
 
-      {showSettings && (
-        <form id="settings" className="settings" onSubmit={(e) => { e.preventDefault(); setPrimeToken(tokenDraft.trim()); setShowSettings(false) }}>
-          {autostart != null && (
-            <label className="settings-check">
-              <input type="checkbox" checked={autostart} onChange={(e) => toggleAutostart(e.target.checked)} />
-              {t('settings.autostart')}
-            </label>
-          )}
-          <label htmlFor="prime-token">{t('settings.token')}</label>
-          <div className="settings-row">
-            <input id="prime-token" type="password" autoComplete="off" spellCheck={false} value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} />
-            <button type="submit" className="btn">{t('settings.save')}</button>
-          </div>
-          <p>{t('settings.help')} <a href="https://prime.rocketplanet.gg/access" target="_blank" rel="noreferrer">prime.rocketplanet.gg/access</a></p>
-        </form>
-      )}
       {error && <div className="notice error" role="alert">{error}</div>}
       {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (
@@ -1072,107 +968,25 @@ function App() {
         </div>
       )}
 
-      {matchData ? (
-        <main className="layout">
+      {showSettings ? (
+        <Settings settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={resetSession} onForgetMe={forgetMe} onClose={() => setShowSettings(false)} />
+      ) : matchData ? (
+        <main className={settings.showSession ? 'layout' : 'layout solo'}>
           <section className="live">
-            <Scoreboard game={matchData.Game} playlistLabel={PLAYLISTS.find((p) => p.id === detectedPlaylistId)?.label} />
+            <Scoreboard game={matchData.Game} playlistLabel={PLAYLISTS.find((p) => p.id === detectedPlaylistId)?.label} lang={lang} />
             <div className="teams">
               {renderTeam(0)}
               {renderTeam(1)}
             </div>
-            {eventFeed.length > 0 && (
-              <details className="feed" open>
-                <summary>{t('feed.title')} <span>{eventFeed.length}</span></summary>
-                <div className="feed-list">
-                  {eventFeed.map((e) => (
-                    <div key={e.id} className={`feed-item ${e.teamNum === 0 ? 'blue' : e.teamNum === 1 ? 'orange' : ''} ${e.mine ? 'mine' : ''}`}>
-                      <span>{e.icon}</span>
-                      <span className="feed-text">{t(e.key, e.params)}</span>
-                      {e.detail && <span className="feed-detail">{e.detail}</span>}
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
+            {settings.showFeed && eventFeed.length > 0 && <Feed eventFeed={eventFeed} lang={lang} />}
           </section>
-
-          <aside className="session">
-            <div className="session-head">
-              <h2>{t('session.title')}</h2>
-              <span className="muted">{t('session.since', { time: sessionStartedAt.toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) })}</span>
-              {totalGames > 0 && (
-                <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) resetSession() }}>
-                  {t('session.new')}
-                </button>
-              )}
-            </div>
-
-            <div className="hero-stats">
-              <div className="hero">
-                <span className="hero-label">{t('session.mmr')} {sessionPlaylistLabel}</span>
-                {activeMmr ? (
-                  <>
-                    <span className="hero-value">{activeMmr.current}</span>
-                    <span className={`hero-sub ${sign(mmrTotal)}`}>{fmtDelta(mmrTotal)} <em>{t('session.from', { n: activeMmr.start })}</em></span>
-                  </>
-                ) : (
-                  <span className="hero-value dim">—</span>
-                )}
-              </div>
-              <div className="hero">
-                <span className="hero-label">{t('session.record')}</span>
-                <span className="hero-value"><span className="pos">{wins}</span><span className="dim">–</span><span className="neg">{losses}</span></span>
-                <span className="hero-sub">
-                  {decided > 0 ? `${winRate}%` : ''}
-                  {streakCount > 1 && <em className={streakType === 'W' ? 'pos' : 'neg'}> {t('session.streak', { n: streakCount, type: t(`result.${streakType}`) })}</em>}
-                </span>
-              </div>
-            </div>
-
-            {activeSeries.length >= 2 && (
-              <div className="graph">
-                <div className="graph-head"><span>{t('session.graph')}</span><span>{mmrFloor} – {mmrPeak}</span></div>
-                <Sparkline values={activeSeries} />
-              </div>
-            )}
-
-            {totalGames > 0 && (
-              <div className="sstats">
-                {[
-                  [t('stat.goals'), sessionStats.goals, `${perGame(sessionStats.goals)}/g`],
-                  [t('stat.assists'), sessionStats.assists, `${perGame(sessionStats.assists)}/g`],
-                  [t('stat.saves'), sessionStats.saves, `${perGame(sessionStats.saves)}/g`],
-                  [t('stat.shooting'), `${shootingPct}%`],
-                  [t('stat.demos'), sessionStats.demos],
-                  [t('stat.mvps'), sessionStats.mvps],
-                  [t('stat.bestStreak'), `${bestWinStreak}${t('result.W')}`],
-                ].map(([label, value, sub]) => (
-                  <div key={label} className="sstat">
-                    <span>{label}</span>
-                    <b>{value}{sub && <em>{sub}</em>}</b>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <ul className="history">
-              {totalGames > 0 ? (
-                sessionHistory.map((m) => (
-                  <li key={m.id}>
-                    <span className={`pill ${m.result === 'W' ? 'win' : m.result === 'L' ? 'loss' : ''}`}>{m.result ? t(`result.${m.result}`) : '?'}</span>
-                    <span className="h-score">{m.blueScore}–{m.orangeScore}</span>
-                    <span className="muted">{PLAYLISTS.find((p) => p.id === m.playlistId)?.label}</span>
-                    <span className="muted h-time">{m.time}</span>
-                    <b className={`h-delta ${sign(m.mmrDelta)}`}>
-                      {m.mmrDelta != null ? fmtDelta(m.mmrDelta) : isMmrPending(m, now) ? '…' : '—'}
-                    </b>
-                  </li>
-                ))
-              ) : (
-                <li className="empty">{t('session.empty')}</li>
-              )}
-            </ul>
-          </aside>
+          {settings.showSession && (
+            <Session
+              sessionHistory={sessionHistory} sessionStats={sessionStats} sessionStartedAt={sessionStartedAt}
+              mmrSession={mmrSession} mmrActivePlaylist={mmrActivePlaylist} mmrSeries={mmrSeries}
+              now={now} lang={lang} onReset={resetSession}
+            />
+          )}
         </main>
       ) : (
         <main className="waiting">

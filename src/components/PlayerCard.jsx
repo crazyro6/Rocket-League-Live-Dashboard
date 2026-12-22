@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { t } from '../i18n'
 
 const PLATFORM_LABEL = { epic: 'Epic', steam: 'Steam', psn: 'PSN', playstation: 'PSN', ps4: 'PSN', ps5: 'PSN', xbox: 'Xbox', xboxone: 'Xbox', xbl: 'Xbox', switch: 'Switch', nintendo: 'Switch' }
@@ -14,7 +15,8 @@ const num = (v) => (typeof v === 'number' ? v : 0)
 // One card per player: live match stats + tracker.gg rank, merged (they used to
 // be two separate panels repeating every player).
 // profile: undefined = loading, null = not on tracker.gg, object = loaded.
-export default function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, limited, isBot }) {
+// `lang` is only there to repaint on a language change.
+function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, showCareer, limited, isBot }) {
   const team = player.TeamNum === 0 ? 'blue' : 'orange'
   const seg = profile?.segments?.find((s) => s.type === 'playlist' && s.attributes?.playlistId === playlistId)
   const tier = seg?.stats?.tier?.metadata?.name
@@ -65,7 +67,7 @@ export default function PlayerCard({ player, profile, playlistId, isMe, onSelect
             <div className="boost-fill" style={{ transform: `scaleX(${boost / 100})` }} />
           </div>
         )}
-        {career && (
+        {showCareer && career && (
           <div className="pcard-career">
             <span>{t('card.wins', { n: career.wins?.displayValue || '—' })}</span>
             <span>{t('card.goals', { n: career.goals?.displayValue || '—' })}</span>
@@ -83,3 +85,11 @@ export default function PlayerCard({ player, profile, playlistId, isMe, onSelect
     </article>
   )
 }
+
+// The game sends a new player object every time: repaint only if something visible changed.
+const SHOWN = ['Name', 'PrimaryId', 'TeamNum', 'Score', 'Goals', 'Assists', 'Saves', 'Shots']
+const PROPS = ['profile', 'playlistId', 'isMe', 'showBoost', 'showCareer', 'limited', 'isBot', 'lang']
+export default memo(PlayerCard, (a, b) =>
+  PROPS.every((k) => a[k] === b[k]) &&
+  SHOWN.every((k) => a.player[k] === b.player[k]) &&
+  (!a.showBoost || a.player.Boost === b.player.Boost))

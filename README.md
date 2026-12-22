@@ -62,7 +62,8 @@ tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
    en el juego con la cuenta del token: con tu cuenta principal te echaría de la
    partida ("se detectó un ingreso duplicado").
 2. En la página de tu cuenta de Prime pulsa **Copy token**.
-3. En la app, pulsa **Ajustes**, pega el token y **Guardar**.
+3. En la app, **Ajustes → Rangos**, pega el token y pulsa **Guardar y comprobar**. Te dice
+   hasta cuándo vale y te avisa si es de la cuenta con la que juegas.
 
 El token se guarda solo en este PC. El acceso caduca (normalmente al mes); cuando
 pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
@@ -86,8 +87,12 @@ pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
 
 Instala `RL Match Pulse_<versión>_x64-setup.exe` y abre la app desde el menú Inicio.
 Se conecta sola en cuanto entras a una partida y reconecta si cierras el juego.
-En **Ajustes** puedes marcar *Abrir al iniciar Windows*: se abrirá minimizada al
-iniciar sesión.
+Al cerrarla se queda en la **bandeja del sistema** (junto al reloj) y sigue registrando
+tus partidas. Clic en el icono para abrirla; clic derecho y **Salir** para cerrarla.
+
+En **Ajustes** se configura todo: idioma, arranque con Windows, segundo plano, siempre
+visible, qué se ve en el panel, frecuencia de actualización, token de Prime, cuándo
+empieza una sesión nueva y el puerto de la Stats API.
 
 ---
 
@@ -98,11 +103,14 @@ Necesitas Node.js, Rust (rustup) y las *Build Tools* de Visual Studio con C++.
 - `npm run dev` — abre la app con recarga en caliente (Vite + Tauri).
 - `npm run app` — genera el instalador en
   `src-tauri/target/release/bundle/nsis/`.
-- `npm test` — tests de `src/prime.js`.
+- `npm test` — tests de los rangos de Prime y del filtrado de mensajes del juego.
 - `npm run lint` — ESLint.
 
-Para probar sin el juego, `RL_STATS_ADDR=127.0.0.1:<puerto>` hace que la app se
-conecte a otra dirección (por ejemplo, un juego simulado).
+Para probar sin el juego: **Ajustes → Acerca de → Modo demo**, o cambia el puerto de la
+Stats API en Ajustes para conectarte a un juego simulado.
+
+El logo se genera con `python design/logo/build.py`; de `app-icon.svg` salen los iconos
+con `npx tauri icon`. `icon.ico` y `tray.png` usan el dibujo `-small` en los tamaños pequeños.
 
 ---
 
@@ -117,6 +125,34 @@ conecte a otra dirección (por ejemplo, un juego simulado).
   `GoalScored`, `StatfeedEvent`, `MatchEnded`, `MatchDestroyed`…) y pide los rangos
   con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token, o
   a tracker.gg con caché y esperas para no provocar su bloqueo.
+
+---
+
+## Rendimiento
+
+La app corre a la vez que el juego, así que gasta lo mínimo. Medido con una partida
+simulada de 60 mensajes por segundo, en ciclos reales de CPU (el contador normal de
+Windows muestrea cada ~15 ms y con ráfagas tan cortas da cifras al azar):
+
+| | 0.1 | 0.2 |
+|---|---|---|
+| Partida a la vista | 10,5 % de un núcleo | 1,8 % |
+| Partida a la vista, modo Ahorro | no existía | 0,9 % |
+| Partida con la app en la bandeja | no existía | 0,5 % |
+| Memoria de vídeo | ~70 MB | 0 |
+| Memoria privada | ~215 MB | ~125 MB |
+
+De dónde sale, por si se toca algo de esto:
+
+- **Nada de animaciones continuas.** Una sola obliga a redibujar a los hercios del monitor.
+- **Los mensajes se agrupan en Rust** (`stats_connect`) y se mandan 10, 4 o 1 vez por
+  segundo. El socket se lee siempre al momento para no hacer esperar al juego.
+- **Se descarta antes de analizar** (`src/messages.js`): eventos que no se usan y estados
+  que ya tienen otro más nuevo detrás.
+- **Cada tarjeta se repinta solo si cambia algo suyo**, y nada si nadie mira la ventana.
+- **Sin aceleración por GPU** (`additionalBrowserArgs`): con tan poco que pintar gasta la
+  misma CPU, y deja la gráfica entera para el juego.
+- **Prioridad por debajo de lo normal**: si falta CPU, espera la app.
 
 ---
 
@@ -139,3 +175,5 @@ conecte a otra dirección (por ejemplo, un juego simulado).
 
 Se recomienda excluir (ya está en `.gitignore`): `node_modules/`, `dist/`, `*.zip`,
 `vite.log`, `src-tauri/target/`.
+
+La web de descarga está planificada en [docs/plan-pagina-web.md](docs/plan-pagina-web.md).

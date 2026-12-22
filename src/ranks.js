@@ -2,11 +2,13 @@
 // con token de Prime los saca de Prime; sin él, de tracker.gg (vía curl en Rust).
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
-import { getPrimeProfile } from './prime.js'
+import { checkPrime, getPrimeProfile } from './prime.js'
 
 const TOKEN_KEY = 'rl-prime-token'
 export const getPrimeToken = () => localStorage.getItem(TOKEN_KEY) || ''
 export const setPrimeToken = (token) => (token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY))
+
+export const testPrimeToken = (token) => checkPrime({ token, fetch: tauriFetch })
 
 const TRACKER_BASE = 'https://api.tracker.gg/api/v2/rocket-league/standard/profile'
 

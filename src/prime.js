@@ -115,3 +115,11 @@ export async function getPrimeProfile(primaryId, name, { token, fetch = globalTh
   if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')
   return { segments: [...toProfile(Skills).segments, ...career] }
 }
+
+// Comprueba un token sin arrancar el cliente de Rocket League de Prime (arrancarlo echa
+// del juego a la cuenta del token). account = la cuenta de ese cliente, si ya estaba en marcha.
+export async function checkPrime(api) {
+  const { ExpiresAt } = await query(api, 'Authorizations/GetAuthorizationInfo', {}, 10000)
+  const { Client } = await query(api, 'Client/GetClient', {}, 10000)
+  return { expiresAt: ExpiresAt, account: Client?.PlayerID ?? null }
+}

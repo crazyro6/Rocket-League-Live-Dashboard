@@ -3,7 +3,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 
 // -> el stream ya conectado, o null si el juego no responde (cerrado).
-export async function openStatsStream(signal) {
+export async function openStatsStream(port, signal) {
   const enc = new TextEncoder()
   let id = null
   let controller
@@ -25,7 +25,7 @@ export async function openStatsStream(signal) {
   }
 
   try {
-    id = await invoke('stats_connect', { onEvent: channel })
+    id = await invoke('stats_connect', { port, onEvent: channel })
   } catch {
     return null
   }

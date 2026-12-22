@@ -1,0 +1,50 @@
+import { useSyncExternalStore } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { t } from './i18n'
+
+// Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
+// de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
+const KEY = 'rl-settings'
+const DEFAULTS = {
+  closeToTray: true,
+  alwaysOnTop: false,
+  refresh: 'balanced',
+  showBoost: true,
+  showCareer: true,
+  showFeed: true,
+  showSession: true,
+  idleHours: 6, // 0 = la sesión nunca se reinicia sola
+  statsPort: 49123,
+}
+export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
+
+function load() {
+  let saved = {}
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* corrupto: valores por defecto */ }
+  const out = { ...DEFAULTS }
+  for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
+  if (!(out.refresh in REFRESH_MS)) out.refresh = DEFAULTS.refresh
+  return out
+}
+
+let settings = load()
+const subs = new Set()
+
+export const getSettings = () => settings
+export function setSetting(key, value) {
+  settings = { ...settings, [key]: value }
+  try { localStorage.setItem(KEY, JSON.stringify(settings)) } catch { /* lleno */ }
+  subs.forEach((f) => f())
+}
+export const useSettings = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, getSettings)
+
+// Pasa a Rust lo que le toca. Sin nadie mirando, basta con un lote por segundo.
+export const pushPrefs = () => invoke('set_prefs', {
+  prefs: {
+    intervalMs: document.hidden ? REFRESH_MS.saver : REFRESH_MS[settings.refresh],
+    closeToTray: settings.closeToTray,
+    alwaysOnTop: settings.alwaysOnTop,
+    trayOpen: t('tray.open'),
+    trayQuit: t('tray.quit'),
+  },
+})
