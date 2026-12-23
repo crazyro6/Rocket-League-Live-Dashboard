@@ -1,6 +1,6 @@
 [package]
 name = "rl-match-pulse"
-version = "0.3.1"
+version = "0.4.0"
 description = "Rocket League live dashboard"
 edition = "2024"
 
