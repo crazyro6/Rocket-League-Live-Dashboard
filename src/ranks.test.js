@@ -27,12 +27,12 @@ test('without a token, ranks come from the server', async () => {
   assert.deepEqual(urls, ['https://roypara.com/api/rank?id=Epic%7Cabc%7C0&name=Yo+Mismo&fresh=1'])
 })
 
-test('a player the server does not know is final; one it rejects goes to tracker.gg', async () => {
-  serve(404, '{"error":"player not found"}')
-  await assert.rejects(lookupRanks(me), { status: 404 })
-  assert.equal(urls.length, 1)
-  serve(400, '{"error":"invalid player"}')
-  assert.equal((await lookupRanks({ ...me, identifier: 'otro' })).data.segments[0], 'tracker')
+test('one player failing never sends everyone to tracker.gg', async () => {
+  for (const [status, error, seen] of [[404, 'player not found', 404], [400, 'invalid player', 404], [502, 'unavailable', 502]]) {
+    serve(status, JSON.stringify({ error }))
+    await assert.rejects(lookupRanks(me), { status: seen })
+    assert.equal(urls.length, 1)
+  }
   serve(200, '{"segments":["server"]}') // y no se da el servidor por caído
   assert.equal((await lookupRanks(me)).cache, 'server')
 })

@@ -52,6 +52,7 @@ export async function toPlayerId(api, primaryId, name) {
   if (!playerIds.has(primaryId)) {
     const { Users = [] } = await query(api, 'Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
     const user = Users.find((u) => u.LinkedAccounts?.some((a) => a.IdentityProvider === platform && a.AccountID === id))
+    if (!user && platform === 'Switch') throw fail(404, 'Player not found on Prime') // no acepta sus ID
     if (!user) return `${platform}|${id}|0`
     remember(playerIds, primaryId, `Epic|${user.AccountID}|0`)
   }

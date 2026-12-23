@@ -14,6 +14,7 @@ const FRESH_TTL = 30 * 1000   // tu propio MMR tras la partida
 const IP_PER_MIN = 60         // una partida son ~8 consultas
 const PRIME_PER_MIN = 120     // peticiones reales; cada jugador nuevo son hasta 5
 const REFUSED_PAUSE = 5 * MIN // Prime rechaza el token: no insistir con cada jugador
+const OUTAGE = 5              // fallos seguidos: es Prime, no un jugador
 const WARN_DAYS = 7
 
 const ID = /^[a-z0-9]{2,12}\|[\w-]{1,64}\|\d{1,2}$/i
@@ -24,6 +25,7 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
   const inflight = new Map()
   const status = { ok: true, expiresAt: null, lastError: null }
   let refusedUntil = 0
+  let failures = 0
   let minute = { start: 0, prime: 0, ips: new Map() }
 
   const thisMinute = () => {
@@ -45,6 +47,7 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
       const data = await getPrimeProfile(id, name, api)
       remember(cache, key, { at: Date.now(), data })
       Object.assign(status, { ok: true, lastError: null })
+      failures = 0
       return data
     } catch (err) {
       if (err.status === 400) throw err
@@ -53,7 +56,8 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
         throw err
       }
       failed(err)
-      throw fail(503, 'unavailable')
+      // 502 = solo este jugador, la app reintenta luego; 503 = no hay servicio, busca en otro sitio.
+      throw fail(err.status === 502 && ++failures < OUTAGE ? 502 : 503, 'unavailable')
     }
   }
 

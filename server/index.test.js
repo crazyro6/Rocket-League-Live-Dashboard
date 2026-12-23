@@ -93,6 +93,15 @@ test('a refused token pauses Prime and never shows why to the client', async (t)
   assert.equal(lookups(), 2)
 })
 
+test('a single Prime failure is about that player; several in a row are an outage', async (t) => {
+  let down = true
+  const { get } = await start(t, { 'Skills/GetPlayerSkill': () => (down ? [500, {}] : skills) })
+  const codes = async (n) => { const all = []; for (let i = 0; i < n; i++) all.push((await get('/rank?id=Epic|g1|0')).status); return all }
+  assert.deepEqual(await codes(6), [502, 502, 502, 502, 503, 503])
+  down = false
+  assert.deepEqual(await codes(1), [200])
+})
+
 test('limits per IP and in total, for one minute', async (t) => {
   const { get, calls, tick } = await start(t, { 'Skills/GetPlayerSkill': skills })
   for (let i = 0; i < 60; i++) assert.equal((await get('/rank?id=Epic|d1|0')).status, 200)

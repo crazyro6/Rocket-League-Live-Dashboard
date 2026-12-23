@@ -62,6 +62,12 @@ test('other platforms resolve by linked ID, never by name alone', async () => {
   await assert.rejects(getPrimeProfile('Steam|3|0', 'Same', api), { status: 404 })
 })
 
+test('Switch players that the search misses are not found, without asking by ID', async () => {
+  reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [] } }] })
+  await assert.rejects(getPrimeProfile('Switch|4|0', 'x', api), { status: 404 })
+  assert.equal(calls.length, 1)
+})
+
 test('errors keep a useful status, also inside HTTP 200', async () => {
   const err = (Type) => ({ Error: { Type, Message: '' } })
   for (const [http, type, status] of [[200, 'InvalidPlayer', 404], [200, 'TimedOut', 502], [403, 'AccessExpired', 403], [429, 'X', 502]]) {

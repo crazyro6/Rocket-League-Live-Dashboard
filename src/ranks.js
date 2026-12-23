@@ -22,11 +22,12 @@ async function getFromServer(primaryId, name, fresh) {
     const res = await tauriFetch(serverUrl(primaryId, name) + (fresh ? '&fresh=1' : ''), { signal: AbortSignal.timeout(35000) })
     const body = await res.json()
     if (res.ok && body.segments) return body
-    if (res.status === 400) return null // solo este jugador no vale: los demás, sí
+    if (res.status === 400) throw fail(404, 'player not found')
     throw fail(res.status, body.error)
   } catch (err) {
     // El Worker también da 404 si la ruta no existe: solo este es "no hay tal jugador".
     if (err.status === 404 && err.message === 'player not found') throw err
+    if (err.status === 502) throw err // fallo suelto de Prime: se reintenta este jugador, no el resto
     console.warn(`[RANKS] server: ${err.message || err}`)
     serverDownUntil = Date.now() + 60 * 1000
     return null
