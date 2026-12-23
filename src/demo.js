@@ -38,6 +38,41 @@ export function demoProfile(name) {
   }
 }
 
+// 40 made-up sessions over the last ~11 weeks, always the same ones.
+export function demoSessions() {
+  let seed = 11
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const mmr = { 10: 610, 11: 940, 13: 850 }
+  const sessions = []
+  const today = new Date().setHours(0, 0, 0, 0)
+  for (let daysAgo = 78; daysAgo > 0; daysAgo -= 1 + Math.floor(rnd() * 3)) {
+    let time = today - daysAgo * 86400000 + (17 + rnd() * 5) * 3600000
+    const id = Math.round(time)
+    const form = rnd() * 0.36 + 0.35 // chance of winning today
+    const track = {}
+    const matches = []
+    for (let n = 3 + Math.floor(rnd() * 9); n > 0; n--) {
+      const playlistId = [11, 11, 11, 13, 10][Math.floor(rnd() * 5)]
+      const won = rnd() < form
+      const delta = (won ? 1 : -1) * (7 + Math.floor(rnd() * 5))
+      const loser = Math.floor(rnd() * 4)
+      const score = [loser + 1 + Math.floor(rnd() * 3), loser]
+      const startedAt = Math.round(time)
+      const endedAt = Math.round(time + (5 + rnd() * 3) * 60000)
+      track[playlistId] ||= { start: mmr[playlistId], current: 0 }
+      mmr[playlistId] += delta
+      track[playlistId].current = mmr[playlistId]
+      matches.push({
+        id: `${endedAt}`, startedAt, endedAt, playlistId, result: won ? 'W' : 'L', blueScore: score[won ? 0 : 1], orangeScore: score[won ? 1 : 0], mmr: mmr[playlistId], mmrDelta: delta,
+        stats: { goals: Math.floor(rnd() * 3), assists: Math.floor(rnd() * 2), saves: Math.floor(rnd() * 3), shots: 2 + Math.floor(rnd() * 3), score: 300, demos: Math.floor(rnd() * 2), mvps: won && rnd() < 0.5 ? 1 : 0 },
+      })
+      time = endedAt + (1 + rnd() * 4) * 60000
+    }
+    sessions.push({ id, startedAt: id, endedAt: matches.at(-1).endedAt, mmr: track, matches })
+  }
+  return sessions
+}
+
 let ctl = null // set while a stream is open; the panel buttons call into it
 export const demo = {
   newMatch: (size) => ctl?.newMatch(size),
@@ -47,131 +82,123 @@ export const demo = {
   leave: () => ctl?.leave(),
 }
 
-export function createDemoStream(signal) {
-  const enc = new TextEncoder()
+// -> stop()
+export function startDemo(onMessage) {
   let timer = null
   let st = null // current match state, null between matches
 
-  return new ReadableStream({
-    start(c) {
-      const send = (Event, Data) => c.enqueue(enc.encode(JSON.stringify({ Event, Data }) + '\n'))
-      const team = (t) => st.players.filter((p) => p.TeamNum === t)
+  const send = (Event, Data) => onMessage({ Event, Data })
+  const team = (t) => st.players.filter((p) => p.TeamNum === t)
 
-      const snapshot = () => {
-        const boostPhase = Date.now() / 700
-        send('UpdateState', {
-          MatchGuid: st.guid,
-          Players: st.players.map((p) => ({
-            ...p,
-            // Boost is only sent for your own team (spectator field).
-            Boost: p.TeamNum === 0 ? Math.round(50 + 50 * Math.sin(boostPhase + p.Name.length)) : undefined,
-          })),
-          Game: {
-            Teams: [{ Name: 'Blue', TeamNum: 0, Score: st.score[0] }, { Name: 'Orange', TeamNum: 1, Score: st.score[1] }],
-            TimeSeconds: st.time,
-            bOvertime: false,
-            Arena: 'Cosmic_Night_P',
-            bHasTarget: true,
-            Target: { Name: ME },
-            bHasWinner: false,
-          },
-        })
-      }
+  const snapshot = () => {
+    const boostPhase = Date.now() / 700
+    send('UpdateState', {
+      MatchGuid: st.guid,
+      Players: st.players.map((p) => ({
+        ...p,
+        // Boost is only sent for your own team (spectator field).
+        Boost: p.TeamNum === 0 ? Math.round(50 + 50 * Math.sin(boostPhase + p.Name.length)) : undefined,
+      })),
+      Game: {
+        Teams: [{ Name: 'Blue', TeamNum: 0, Score: st.score[0] }, { Name: 'Orange', TeamNum: 1, Score: st.score[1] }],
+        TimeSeconds: st.time,
+        bOvertime: false,
+        Arena: 'Cosmic_Night_P',
+        bHasTarget: true,
+        Target: { Name: ME },
+        bHasWinner: false,
+      },
+    })
+  }
 
-      const newMatch = (size = 4) => {
-        if (st) leave()
-        const per = size / 2
-        const pool = [...NAMES].sort(() => Math.random() - 0.5)
-        const mk = (Name, TeamNum) => ({ Name, PrimaryId: `Epic|${Name}|0`, TeamNum, Score: 0, Goals: 0, Assists: 0, Saves: 0, Shots: 0, Touches: 0, Demos: 0 })
-        st = {
-          guid: `demo-${Date.now()}`,
-          size,
-          score: [0, 0],
-          time: 300,
-          players: [
-            mk(ME, 0),
-            ...pool.slice(0, per - 1).map((n) => mk(n, 0)),
-            ...pool.slice(per - 1, size - 1).map((n) => mk(n, 1)),
-          ],
-        }
-        send('MatchCreated', { MatchGuid: st.guid })
-        send('MatchInitialized', { MatchGuid: st.guid })
-        send('RoundStarted', { MatchGuid: st.guid })
-      }
+  const newMatch = (size = 4) => {
+    if (st) leave()
+    const per = size / 2
+    const pool = [...NAMES].sort(() => Math.random() - 0.5)
+    const mk = (Name, TeamNum) => ({ Name, PrimaryId: `Epic|${Name}|0`, TeamNum, Score: 0, Goals: 0, Assists: 0, Saves: 0, Shots: 0, Touches: 0, Demos: 0 })
+    st = {
+      guid: `demo-${Date.now()}`,
+      size,
+      score: [0, 0],
+      time: 300,
+      players: [
+        mk(ME, 0),
+        ...pool.slice(0, per - 1).map((n) => mk(n, 0)),
+        ...pool.slice(per - 1, size - 1).map((n) => mk(n, 1)),
+      ],
+    }
+    send('MatchCreated', { MatchGuid: st.guid })
+    send('MatchInitialized', { MatchGuid: st.guid })
+    send('RoundStarted', { MatchGuid: st.guid })
+  }
 
-      const goal = (t) => {
-        if (!st) return
-        const scorer = team(t)[Math.floor(Math.random() * team(t).length)]
-        const mate = team(t).find((p) => p !== scorer && Math.random() < 0.6)
-        st.score[t]++
-        scorer.Goals++; scorer.Shots++; scorer.Score += 100
-        if (mate) { mate.Assists++; mate.Score += 50 }
-        send('GoalScored', {
-          MatchGuid: st.guid,
-          GoalSpeed: 60 + Math.random() * 90,
-          Scorer: { Name: scorer.Name, TeamNum: t },
-          Assister: mate ? { Name: mate.Name, TeamNum: t } : { Name: '' },
-        })
-      }
+  const goal = (t) => {
+    if (!st) return
+    const scorer = team(t)[Math.floor(Math.random() * team(t).length)]
+    const mate = team(t).find((p) => p !== scorer && Math.random() < 0.6)
+    st.score[t]++
+    scorer.Goals++; scorer.Shots++; scorer.Score += 100
+    if (mate) { mate.Assists++; mate.Score += 50 }
+    send('GoalScored', {
+      MatchGuid: st.guid,
+      GoalSpeed: 60 + Math.random() * 90,
+      Scorer: { Name: scorer.Name, TeamNum: t },
+      Assister: mate ? { Name: mate.Name, TeamNum: t } : { Name: '' },
+    })
+  }
 
-      const stat = (EventName) => {
-        if (!st) return
-        const p = st.players[Math.floor(Math.random() * st.players.length)]
-        let second
-        if (EventName === 'Demolish') {
-          const foes = st.players.filter((x) => x.TeamNum !== p.TeamNum)
-          second = foes[Math.floor(Math.random() * foes.length)]
-          p.Demos++; p.Score += 20
-        } else {
-          p.Saves++; p.Score += 50
-        }
-        send('StatfeedEvent', {
-          EventName,
-          MainTarget: { Name: p.Name, TeamNum: p.TeamNum },
-          SecondaryTarget: second ? { Name: second.Name, TeamNum: second.TeamNum } : { Name: '' },
-        })
-      }
+  const stat = (EventName) => {
+    if (!st) return
+    const p = st.players[Math.floor(Math.random() * st.players.length)]
+    let second
+    if (EventName === 'Demolish') {
+      const foes = st.players.filter((x) => x.TeamNum !== p.TeamNum)
+      second = foes[Math.floor(Math.random() * foes.length)]
+      p.Demos++; p.Score += 20
+    } else {
+      p.Saves++; p.Score += 50
+    }
+    send('StatfeedEvent', {
+      EventName,
+      MainTarget: { Name: p.Name, TeamNum: p.TeamNum },
+      SecondaryTarget: second ? { Name: second.Name, TeamNum: second.TeamNum } : { Name: '' },
+    })
+  }
 
-      // Ends the match and, like the real game, updates the demo user's MMR
-      // only later (the app has to poll for it).
-      const end = () => {
-        if (!st) return
-        if (st.score[0] === st.score[1]) goal(0) // RL never ties
-        const winner = st.score[0] > st.score[1] ? 0 : 1
-        send('MatchEnded', { MatchGuid: st.guid, WinnerTeamNum: winner })
-        const pid = PLAYLIST_BY_SIZE[st.size]
-        // Mostly ranked-sized swings; the odd casual game changes nothing.
-        const change = Math.random() < 0.15 ? 0 : (winner === 0 ? 1 : -1) * (8 + Math.floor(Math.random() * 6))
-        setTimeout(() => { ratings[ME][pid] += change }, 4000)
-        send('MatchDestroyed', { MatchGuid: st.guid })
-        st = null
-      }
+  // Ends the match and, like the real game, updates the demo user's MMR
+  // only later (the app has to poll for it).
+  const end = () => {
+    if (!st) return
+    if (st.score[0] === st.score[1]) goal(0) // RL never ties
+    const winner = st.score[0] > st.score[1] ? 0 : 1
+    send('MatchEnded', { MatchGuid: st.guid, WinnerTeamNum: winner })
+    const pid = PLAYLIST_BY_SIZE[st.size]
+    // Mostly ranked-sized swings; the odd casual game changes nothing.
+    const change = Math.random() < 0.15 ? 0 : (winner === 0 ? 1 : -1) * (8 + Math.floor(Math.random() * 6))
+    setTimeout(() => { ratings[ME][pid] += change }, 4000)
+    send('MatchDestroyed', { MatchGuid: st.guid })
+    st = null
+  }
 
-      const leave = () => {
-        if (!st) return
-        send('MatchDestroyed', { MatchGuid: st.guid })
-        st = null
-      }
+  const leave = () => {
+    if (!st) return
+    send('MatchDestroyed', { MatchGuid: st.guid })
+    st = null
+  }
 
-      ctl = { newMatch, goal, stat, end, leave }
+  ctl = { newMatch, goal, stat, end, leave }
 
-      let tick = 0
-      timer = setInterval(() => {
-        if (!st) return
-        if (++tick % 4 === 0 && st.time > 0) st.time-- // 250ms ticks -> 1s
-        snapshot()
-      }, 250)
+  let tick = 0
+  timer = setInterval(() => {
+    if (!st) return
+    if (++tick % 4 === 0 && st.time > 0) st.time-- // 250ms ticks -> 1s
+    snapshot()
+  }, 250)
 
-      newMatch(4)
-      signal?.addEventListener('abort', () => {
-        clearInterval(timer)
-        ctl = null
-        c.error(new DOMException('aborted', 'AbortError'))
-      })
-    },
-    cancel() {
-      clearInterval(timer)
-      ctl = null
-    },
-  })
+  send('Connected')
+  newMatch(4)
+  return () => {
+    clearInterval(timer)
+    ctl = null
+  }
 }
