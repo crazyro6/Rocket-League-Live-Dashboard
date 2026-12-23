@@ -163,14 +163,13 @@ Windows muestrea cada ~15 ms y con ráfagas tan cortas da cifras al azar):
 | Partida a la vista, con el turbo moviéndose | 10,5 % | 1,8 % (a saltos) | 4,8 % (fluido) |
 | Memoria de vídeo | ~70 MB | 0 | 0 |
 
-Y en dos partidas 1v1 **reales** (23-12-2026, i5-14600KF, medido cada 2 s), pero con
-`PacketSendRate=1`: a 30, lo normal, gasta más, y está pendiente de repetir. El juego gastaba
-mientras tanto casi dos núcleos (183 %) y 6,6 GB:
+Y en una partida 1v1 **real** de 7 minutos (23-12-2026, i5-14600KF, `PacketSendRate=30`,
+medido cada 2 s). El juego gastaba mientras tanto casi dos núcleos (184 %) y 6,5 GB:
 
 | | CPU media | Memoria |
 |---|---|---|
-| Ventana a la vista en otro monitor | **1,3 % de un núcleo** (máximo 2,5 %) | 87 MB |
-| En la bandeja | **0,07 % de un núcleo** (máximo 1,4 %, al leer el MMR) | 6 MB |
+| Ventana a la vista en otro monitor | **2,6 % de un núcleo** (máximo 6,2 %) | 90 MB |
+| En la bandeja | **0,1 % de un núcleo** (máximo 1,3 %, al leer el MMR) | 4-6 MB |
 
 De dónde sale, por si se toca algo de esto:
 
@@ -190,6 +189,9 @@ De dónde sale, por si se toca algo de esto:
 
 ## Solución de problemas
 
+- **El panel va a saltos o con retraso**: el juego guarda su propia copia de la configuración en
+  `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado,
+  comprueba que ahí `PacketSendRate` también sea 30.
 - **Página en blanco / sin datos del juego**: revisa que la Stats API esté activada
   (`DefaultStatsAPI.ini`) y que estés dentro de una partida.
 - **"Se detectó un ingreso duplicado" en el juego**: el token de Prime es de tu
