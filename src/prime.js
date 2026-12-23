@@ -66,6 +66,9 @@ function tierName(tier) {
   return group ? `${group} ${ROMAN[(tier - 1) % 3]}` : `Tier ${tier}`
 }
 
+// PsyNet usa la escala interna (~50); el juego y tracker.gg muestran x20 + 100.
+const toMmr = (v) => Math.round(v * 20 + 100)
+
 export function skillsProfile(skills) {
   return {
     segments: skills.map((s) => ({
@@ -74,8 +77,7 @@ export function skillsProfile(skills) {
       stats: {
         tier: { value: s.Tier, metadata: { name: tierName(s.Tier) } },
         ...(s.Tier > 0 && s.Tier < 22 && { division: { value: s.Division, metadata: { name: `Division ${ROMAN[s.Division] ?? s.Division}` } } }),
-        // PsyNet usa la escala interna (~50); el juego y tracker.gg muestran x20 + 100.
-        rating: { value: Math.round(s.MMR * 20 + 100) },
+        rating: { value: toMmr(s.MMR) },
       },
     })),
   }
@@ -122,6 +124,40 @@ export async function getPrimeProfile(primaryId, name, { token, fetch = globalTh
   // Vacío con un ID de plataforma = Prime no lo conoce, no "sin rango".
   if (!Skills.length && !playerId.startsWith('Epic|')) throw fail(404, 'Player not found on Prime')
   return { segments: [...skillsProfile(Skills).segments, ...career] }
+}
+
+// De un nombre a su cuenta de Epic, que es donde están los datos. Tiene que coincidir entero.
+async function findPlayer(api, platform, name) {
+  if (platform === 'Epic') return `Epic|${(await query(api, 'Resolver/ResolveUser', { User: name })).AccountID}|0`
+  const { Users = [] } = await query(api, 'Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
+  const same = (a) => a.IdentityProvider === platform && a.DisplayName?.toLowerCase() === name.toLowerCase()
+  const user = Users.find((u) => u.LinkedAccounts?.some(same))
+  if (!user) throw fail(404, 'Player not found on Prime')
+  return `Epic|${user.AccountID}|0`
+}
+
+// Todo lo que se enseña en la pestaña Perfil, en una sola petición. who = { primaryId, name }
+// o { platform, name }. El nivel y la XP no están: Prime solo los da de la cuenta del token.
+export async function getFullProfile({ primaryId, platform, name }, { token, fetch = globalThis.fetch }) {
+  const api = { token, fetch }
+  const playerId = primaryId ? await toPlayerId(api, primaryId, name) : await findPlayer(api, platform, name)
+  const { PlayerData, Leaderboards = [], Skills = [], RewardLevels, ClubDetails } = await query(api, 'Players/GetFullProfile', { PlayerID: playerId })
+  return {
+    playerId,
+    name: PlayerData?.PlayerName || name,
+    club: ClubDetails?.ClubName ? { name: ClubDetails.ClubName, tag: ClubDetails.ClubTag } : null, // sin sus miembros
+    stats: Object.fromEntries(Leaderboards.filter((l) => l.bHasValue).map((l) => [l.LeaderboardID, Number(l.Value)])),
+    reward: { level: RewardLevels?.SeasonLevel ?? 0, wins: RewardLevels?.SeasonLevelWins ?? 0 },
+    modes: Skills.map((s) => ({
+      playlist: s.Playlist,
+      tier: s.Tier,
+      rank: tierName(s.Tier),
+      division: s.Tier > 0 && s.Tier < 22 ? ROMAN[s.Division] : null,
+      mmr: toMmr(s.MMR),
+      matches: s.MatchesPlayed,
+      streak: s.WinStreak, // negativa: derrotas seguidas
+    })),
+  }
 }
 
 // Comprueba un token sin arrancar el cliente de Rocket League de Prime (arrancarlo echa

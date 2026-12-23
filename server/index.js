@@ -2,11 +2,12 @@
 // Solo escucha en esta máquina; llega aquí el Worker de roypara.com por el túnel (README.md).
 //
 //   GET /rank?id=Epic|abc|0&name=Fulano[&fresh=1]  { segments } con la forma de tracker.gg
+//   …&full=1                                       el perfil completo; también sin id: platform=Epic&name=Fulano
 //   GET /health                                    estado y caducidad, sin gastar Prime
 import http from 'node:http'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { checkPrime, getPrimeProfile, remember } from '../src/prime.js'
+import { checkPrime, getFullProfile, getPrimeProfile, remember } from '../src/prime.js'
 
 const MIN = 60 * 1000
 const TTL = 15 * MIN          // también para los no encontrados
@@ -18,6 +19,7 @@ const OUTAGE = 5              // fallos seguidos: es Prime, no un jugador
 const WARN_DAYS = 7
 
 const ID = /^[a-z0-9]{2,12}\|[\w-]{1,64}\|\d{1,2}$/i
+const PLATFORMS = ['Epic', 'Steam', 'PS4', 'XboxOne'] // en Switch, Prime casi nunca da el nombre
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
 export function createRanks({ token, fetch = globalThis.fetch }) {
@@ -42,9 +44,9 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
     if ([401, 403, 409].includes(err.status)) refusedUntil = Date.now() + REFUSED_PAUSE
   }
 
-  async function lookup(key, id, name) {
+  async function lookup(key, ask) {
     try {
-      const data = await getPrimeProfile(id, name, api)
+      const data = await ask()
       remember(cache, key, { at: Date.now(), data })
       Object.assign(status, { ok: true, lastError: null })
       failures = 0
@@ -65,14 +67,17 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
     const id = params.get('id') ?? ''
     const name = params.get('name') ?? ''
     const epic = /^epic\|/i.test(id)
-    if (!ID.test(id) || name.length > 64 || /\p{Cc}/u.test(name) || (!name && !epic)) throw fail(400, 'invalid player')
+    const full = params.has('full')
+    const platform = params.get('platform')
+    const byName = full && !id && PLATFORMS.includes(platform)
+    if (!(byName || ID.test(id)) || name.length > 64 || /\p{Cc}/u.test(name) || (!name && !epic)) throw fail(400, 'invalid player')
 
     const { ips } = thisMinute()
     ips.set(ip, (ips.get(ip) ?? 0) + 1)
     if (ips.get(ip) > IP_PER_MIN) throw fail(429, 'too many requests')
 
     // Fuera de Epic se busca por nombre: con otro nombre, la respuesta puede ser otra.
-    const key = epic ? id : `${id}|${name}`
+    const key = (full ? 'full|' : '') + (byName ? `${platform}|${name.toLowerCase()}` : epic ? id : `${id}|${name}`)
     const hit = cache.get(key)
     if (hit && Date.now() - hit.at < (params.has('fresh') && hit.data ? FRESH_TTL : TTL)) {
       if (!hit.data) throw fail(404, 'player not found')
@@ -81,7 +86,7 @@ export function createRanks({ token, fetch = globalThis.fetch }) {
     if (inflight.has(key)) return inflight.get(key)
     if (Date.now() < refusedUntil) throw fail(503, 'unavailable')
     if (thisMinute().prime >= PRIME_PER_MIN) throw fail(429, 'too many requests')
-    const job = lookup(key, id, name).finally(() => inflight.delete(key))
+    const job = lookup(key, () => (full ? getFullProfile(byName ? { platform, name } : { primaryId: id, name }, api) : getPrimeProfile(id, name, api))).finally(() => inflight.delete(key))
     inflight.set(key, job)
     return job
   }

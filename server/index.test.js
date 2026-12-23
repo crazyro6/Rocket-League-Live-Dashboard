@@ -81,6 +81,23 @@ test('not found is remembered, but not for the right name', async (t) => {
   assert.equal((await get('/rank?id=Steam|7|0&name=good')).status, 200)
 })
 
+test('full profile by id or by name, cached apart from the rank', async (t) => {
+  const { get, calls } = await start(t, {
+    'Skills/GetPlayerSkill': skills,
+    'Resolver/ResolveUser': ({ User }) => [200, User === 'Fulano' ? { Result: { AccountID: 'h1' } } : { Error: { Type: 'InvalidPlayer' } }],
+    'Players/GetFullProfile': [200, { Result: { PlayerData: { PlayerName: 'Fulano' } } }],
+  })
+  const { status, body } = await get('/rank?full=1&platform=Epic&name=Fulano')
+  assert.deepEqual([status, body.playerId, body.name], [200, 'Epic|h1|0', 'Fulano'])
+  const spent = calls.length
+  await get('/rank?full=1&platform=Epic&name=FULANO')
+  assert.equal(calls.length, spent)
+  assert.ok((await get('/rank?id=Epic|h1|0')).body.segments)
+  assert.equal((await get('/rank?id=Epic|h1|0&full=1')).body.name, 'Fulano')
+  assert.equal((await get('/rank?full=1&platform=Epic&name=otro')).status, 404)
+  for (const q of ['full=1&platform=Switch&name=x', 'full=1&platform=Epic', 'platform=Epic&name=x', 'full=1&name=x']) assert.equal((await get(`/rank?${q}`)).status, 400, q)
+})
+
 test('a refused token pauses Prime and never shows why to the client', async (t) => {
   const { get, lookups, log, tick } = await start(t, { 'Skills/GetPlayerSkill': [403, { Error: { Type: 'AccessExpired' } }] })
   for (const id of ['c1', 'c2']) assert.deepEqual(await get(`/rank?id=Epic|${id}|0`), { status: 503, body: { error: 'unavailable' } })

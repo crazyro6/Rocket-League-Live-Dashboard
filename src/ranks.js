@@ -3,7 +3,7 @@
 // tiene el suyo; y si ese no responde, de tracker.gg (vía curl en Rust).
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
-import { checkPrime, getPrimeProfile, toPlayerId } from './prime.js'
+import { checkPrime, getFullProfile, getPrimeProfile, toPlayerId } from './prime.js'
 
 const TOKEN_KEY = 'rl-prime-token'
 export const getPrimeToken = () => localStorage.getItem(TOKEN_KEY) || ''
@@ -15,15 +15,19 @@ const SERVER_URL = 'https://roypara.com/api/rank' // el mismo que en lib.rs y ca
 const serverUrl = (primaryId, name) => `${SERVER_URL}?${new URLSearchParams({ id: primaryId, name: name || '' })}`
 let serverDownUntil = 0
 
+async function askServer(url) {
+  const res = await tauriFetch(url, { signal: AbortSignal.timeout(35000) })
+  const body = await res.json()
+  if (res.ok) return body
+  if (res.status === 400) throw fail(404, 'player not found')
+  throw fail(res.status, body.error)
+}
+
 // -> perfil, o null si el servidor no puede contestar ahora (se prueba otra cosa).
 async function getFromServer(primaryId, name, fresh) {
   if (Date.now() < serverDownUntil) return null
   try {
-    const res = await tauriFetch(serverUrl(primaryId, name) + (fresh ? '&fresh=1' : ''), { signal: AbortSignal.timeout(35000) })
-    const body = await res.json()
-    if (res.ok && body.segments) return body
-    if (res.status === 400) throw fail(404, 'player not found')
-    throw fail(res.status, body.error)
+    return await askServer(serverUrl(primaryId, name) + (fresh ? '&fresh=1' : ''))
   } catch (err) {
     // El Worker también da 404 si la ruta no existe: solo este es "no hay tal jugador".
     if (err.status === 404 && err.message === 'player not found') throw err
@@ -136,6 +140,13 @@ function getTracker(platform, identifier, fresh) {
   return job
 }
 
+// El perfil completo de la pestaña Perfil. who = { primaryId, name } o { platform, name }.
+export function lookupProfile({ primaryId, platform, name }, fresh) {
+  const token = getPrimeToken()
+  if (token) return getFullProfile({ primaryId, platform, name }, { token, fetch: tauriFetch })
+  return askServer(`${SERVER_URL}?${new URLSearchParams({ full: 1, name, ...(primaryId ? { id: primaryId } : { platform }), ...(fresh && { fresh: 1 }) })}`)
+}
+
 // De dónde leer tu MMR sin la ventana abierta (lo hace Rust tras cada partida).
 const ME_KEY = 'rl-mmr-source'
 export async function rememberMe({ primaryId, name }) {
@@ -143,6 +154,11 @@ export async function rememberMe({ primaryId, name }) {
   let playerId = primaryId.startsWith('Epic|') ? primaryId : null
   if (!playerId && token) playerId = await toPlayerId({ token, fetch: tauriFetch }, primaryId, name).catch(() => null)
   localStorage.setItem(ME_KEY, JSON.stringify({ playerId, primaryId, name }))
+}
+// Quién eres según la última partida, o null.
+export function getMe() {
+  const { playerId, primaryId = playerId, name = '' } = JSON.parse(localStorage.getItem(ME_KEY) || '{}')
+  return primaryId && (name || primaryId.startsWith('Epic|')) ? { primaryId, name } : null
 }
 export function getMmrSource() {
   // Hasta la 0.3.1 no se guardaba primaryId; en Epic es el mismo que playerId.

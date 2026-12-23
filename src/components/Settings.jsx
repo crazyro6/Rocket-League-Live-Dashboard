@@ -8,9 +8,11 @@ import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
 import { exportSessions, importSessions, useSessions } from '../sessions'
 import { REPO_URL, checkForUpdate } from '../updates'
+import { forgetPlayer, useChosenPlayer } from '../profile'
+import { PlayerForm } from './Profile'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
-const SECTIONS = ['general', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
+const SECTIONS = ['general', 'profile', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
 const PRIME_URL = 'https://prime.rocketplanet.gg/access'
 
 function Row({ label, help, children }) {
@@ -100,6 +102,17 @@ function Port({ value }) {
   )
 }
 
+function ProfilePlayer() {
+  const chosen = useChosenPlayer()
+  return <>
+    <div className="set-row stack">
+      <div><div className="set-label">{t('set.profile')}</div><p>{t('set.profile.help')}</p></div>
+      <PlayerForm key={chosen?.primaryId} />
+    </div>
+    {chosen && <Row label={t('set.profile.auto')} help={t('set.profile.autoHelp')}><button type="button" className="btn" onClick={forgetPlayer}>{t('set.me.do')}</button></Row>}
+  </>
+}
+
 // Si hay una versión nueva, el aviso con la descarga sale arriba (App.jsx).
 function Updates() {
   const [status, setStatus] = useState(null) // { kind, text }
@@ -161,8 +174,8 @@ function Backup() {
   )
 }
 
-export default function Settings({ settings, myPrimaryId, log, connLabel, onReset, onForgetMe, onClose }) {
-  const [section, setSection] = useState('general')
+export default function Settings({ initialSection, settings, myPrimaryId, log, connLabel, onReset, onForgetMe, onClose }) {
+  const [section, setSection] = useState(initialSection)
   const [version, setVersion] = useState('')
   const [forgotten, setForgotten] = useState(false)
   useEffect(() => { getVersion().then(setVersion, () => {}) }, [])
@@ -192,6 +205,8 @@ export default function Settings({ settings, myPrimaryId, log, connLabel, onRese
           <Switch {...toggle('closeToTray')} />
           <Switch {...toggle('alwaysOnTop')} />
         </>}
+
+        {section === 'profile' && <ProfilePlayer />}
 
         {section === 'panel' && <>
           <Switch {...toggle('showBoost')} />

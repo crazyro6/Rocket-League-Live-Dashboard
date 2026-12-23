@@ -233,6 +233,26 @@ label.set-row { cursor: pointer; }
 .history-page { display: grid; gap: 14px; max-width: 1080px; margin: 0 auto; --time: #0fa292; }
 .hfilters { display: flex; flex-wrap: wrap; gap: 10px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.profile .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.phead h2 { margin: 0; font-size: 22px; font-weight: 650; overflow-wrap: anywhere; }
+.phead .pat { margin-left: auto; font-size: 13px; }
+.phead .btn, .waiting .btn { margin-left: 0; font-size: 13px; padding: 6px 14px; }
+.waiting form { max-width: 460px; margin: 16px auto 0; }
+.pscroll { overflow-x: auto; }
+.pmodes { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pmodes th, .pmodes td { padding: 7px 12px 7px 0; text-align: left; border-top: 1px solid var(--border); white-space: nowrap; }
+.pmodes thead th { border: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.pmodes tbody th { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.pmodes img { object-fit: contain; }
+.pmodes .num { text-align: right; padding-right: 28px; }
+.pcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.pavg { margin: 8px 0 0; font-size: 14px; }
+.pavg div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.pavg dt { color: var(--muted); }
+.pavg dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pbar { height: 8px; margin: 14px 0 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--accent); }
 .tile { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; }
 .tile span { font-size: 13px; color: var(--muted); }
 .tile b { font-size: 28px; font-weight: 650; line-height: 1.25; }

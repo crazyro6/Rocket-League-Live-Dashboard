@@ -6,6 +6,7 @@ import PlayerCard from './components/PlayerCard'
 import Session from './components/Session'
 import Feed from './components/Feed'
 import History from './components/History'
+import Profile from './components/Profile'
 import Settings from './components/Settings'
 import DemoPanel from './components/DemoPanel'
 import { DEMO, startDemo, demoProfile } from './demo'
@@ -46,7 +47,9 @@ const ME_LAST = 'rl-last-me'         // last automatic detection
 const BOOST_MOTION = { smooth: 'transform 100ms steps(3)', balanced: 'transform 250ms steps(8)', saver: 'none' }
 
 function App() {
-  const [view, setView] = useState('match') // match | history | settings
+  const [view, setView] = useState('match') // match | profile | history | settings
+  const [settingsSection, setSettingsSection] = useState('general')
+  const show = (v, section = 'general') => { setSettingsSection(section); setView(v) }
   const [matchData, setMatchData] = useState(null)
   const [connected, setConnected] = useState(false)
   const [debugInfo, setDebugInfo] = useState([])
@@ -668,8 +671,8 @@ function App() {
         </div>
         <div className="topbar-right">
           <nav className="tabs" aria-label={t('nav.label')}>
-            {['match', 'history', 'settings'].map((v) => (
-              <button key={v} type="button" className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => setView(v)}>{t(`nav.${v}`)}</button>
+            {['match', 'profile', 'history', 'settings'].map((v) => (
+              <button key={v} type="button" className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => show(v)}>{t(`nav.${v}`)}</button>
             ))}
           </nav>
           <div className={`conn ${connected ? 'connected' : 'connecting'}`}><i />{connLabel}</div>
@@ -693,7 +696,9 @@ function App() {
       {view === 'match' && matchData && !connected && <div className="notice info" role="status">{t('notice.offline')} {setupLink}</div>}
 
       {view === 'settings' ? (
-        <Settings settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={() => { resetSession(); setEventFeed([]) }} onForgetMe={forgetMe} onClose={() => setView('match')} />
+        <Settings initialSection={settingsSection} settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={() => { resetSession(); setEventFeed([]) }} onForgetMe={forgetMe} onClose={() => setView('match')} />
+      ) : view === 'profile' ? (
+        <Profile onChangePlayer={() => show('settings', 'profile')} />
       ) : view === 'history' ? (
         <History />
       ) : matchData ? (

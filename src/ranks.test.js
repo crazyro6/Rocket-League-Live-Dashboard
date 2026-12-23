@@ -9,7 +9,7 @@ const MODULES = { '@tauri-apps/plugin-http': fake('fetch'), '@tauri-apps/api/cor
 registerHooks({ resolve: (spec, ctx, next) => (MODULES[spec] ? { url: MODULES[spec], shortCircuit: true } : next(spec, ctx)) })
 const store = new Map()
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
-const { getMmrSource, lookupRanks, rememberMe, setPrimeToken } = await import('./ranks.js')
+const { getMmrSource, lookupProfile, lookupRanks, rememberMe, setPrimeToken } = await import('./ranks.js')
 
 const me = { platform: 'epic', identifier: 'Yo Mismo', primaryId: 'Epic|abc|0', name: 'Yo Mismo' }
 let urls
@@ -45,6 +45,16 @@ test('your MMR with the window closed: server, own token, and data from 0.3.1', 
   setPrimeToken('t')
   assert.deepEqual(getMmrSource(), { kind: 'prime', token: 't', playerId: 'Epic|abc|0' })
   setPrimeToken('')
+})
+
+test('the full profile asks by id or by name, and says so when it fails', async () => {
+  serve(200, '{"name":"Yo"}')
+  assert.equal((await lookupProfile(me)).name, 'Yo')
+  await lookupProfile({ platform: 'Steam', name: 'Yo' }, true)
+  assert.deepEqual(urls, ['https://roypara.com/api/rank?full=1&name=Yo+Mismo&id=Epic%7Cabc%7C0', 'https://roypara.com/api/rank?full=1&name=Yo&platform=Steam&fresh=1'])
+  serve(503, '{"error":"offline"}')
+  await assert.rejects(lookupProfile(me), { status: 503 })
+  assert.equal(urls.length, 1)
 })
 
 // El último: deja el servidor marcado como caído durante un minuto.

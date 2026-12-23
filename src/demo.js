@@ -38,6 +38,16 @@ export function demoProfile(name) {
   }
 }
 
+// The Profile tab.
+export const demoFullProfile = () => ({
+  playerId: 'demo', name: ME, club: { name: 'Demo Club', tag: 'DEMO' },
+  stats: { Wins: 1284, Goals: 3127, Assists: 1206, Saves: 2894, Shots: 7010, MVPs: 455 },
+  reward: { level: 3, wins: 6 },
+  modes: [[10, 11, 'I', 38, 3], [11, 14, 'III', 126, -2], [13, 13, 'II', 54, 1], [61, 12, 'IV', 9, 1], [27, 10, 'I', 0, -1], [28, 11, 'II', 12, 4], [29, 9, 'III', 0, 1], [30, 12, 'I', 3, -3], [63, 0, null, 2, 1], [0, 0, null, 0, 1]].map(([playlist, tier, division, matches, streak]) => ({
+    playlist, tier, division, matches, streak, rank: tier && `${TIERS[Math.floor((tier - 1) / 3)]} ${['I', 'II', 'III'][(tier - 1) % 3]}`, mmr: rating(ME, playlist),
+  })),
+})
+
 // 40 made-up sessions over the last ~11 weeks, always the same ones.
 export function demoSessions() {
   let seed = 11

@@ -1,0 +1,40 @@
+import { useSyncExternalStore } from 'react'
+import { DEMO, demoFullProfile } from './demo.js'
+import { getMe, lookupProfile } from './ranks.js'
+
+// De quién es la pestaña Perfil: el jugador que se haya puesto a mano o, si no, el que la app
+// detecta en las partidas. { primaryId, name }; platform solo si se puso a mano.
+const KEY = 'rl-profile-player'
+const FRESH_MS = 5 * 60 * 1000 // al volver a la pestaña no se pide otra vez
+
+let chosen = null
+try { chosen = JSON.parse(localStorage.getItem(KEY)) } catch { /* corrupto: como si no hubiera */ }
+let loaded = null // { id, at, data }
+const subs = new Set()
+const notify = () => subs.forEach((f) => f())
+export const useChosenPlayer = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, () => chosen)
+
+const DEMO_PLAYER = { primaryId: 'demo', name: 'RocketFan' }
+export const currentPlayer = () => (DEMO ? DEMO_PLAYER : chosen || getMe())
+
+function choose(player) {
+  chosen = player
+  try { player ? localStorage.setItem(KEY, JSON.stringify(player)) : localStorage.removeItem(KEY) } catch { /* lleno */ }
+  notify()
+}
+export const forgetPlayer = () => choose(null)
+
+// Busca ese nombre y, si existe, se queda. Rechaza con .status 404 si no hay nadie.
+export async function choosePlayer(platform, name) {
+  const data = await lookupProfile({ platform, name })
+  loaded = { id: data.playerId, at: Date.now(), data }
+  choose({ primaryId: data.playerId, name, platform })
+}
+
+// -> { at, data } del jugador, de hace menos de 5 min; force para pedirlo otra vez.
+export async function loadProfile(player, force) {
+  if (DEMO) return { at: Date.now(), data: demoFullProfile() }
+  if (!force && loaded?.id === player.primaryId && Date.now() - loaded.at < FRESH_MS) return loaded
+  loaded = { id: player.primaryId, at: Date.now(), data: await lookupProfile(player, force) }
+  return loaded
+}

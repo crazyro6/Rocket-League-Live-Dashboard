@@ -1,7 +1,7 @@
 // node --test
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getPrimeProfile, skillsProfile } from './prime.js'
+import { getFullProfile, getPrimeProfile, skillsProfile } from './prime.js'
 
 const api = { token: 't' }
 
@@ -66,6 +66,34 @@ test('Switch players that the search misses are not found, without asking by ID'
   reply({ 'Resolver/SearchUsers': [200, { Result: { Users: [] } }] })
   await assert.rejects(getPrimeProfile('Switch|4|0', 'x', api), { status: 404 })
   assert.equal(calls.length, 1)
+})
+
+const full = { Result: {
+  PlayerData: { PlayerName: 'Fulano', PresenceState: 'Online' },
+  ClubDetails: { ClubName: 'Club', ClubTag: 'CLB', Members: [{ PlayerName: 'secret' }] },
+  Leaderboards: [{ LeaderboardID: 'Wins', bHasValue: true, Value: '3276' }, { LeaderboardID: 'MVPs', bHasValue: false }],
+  RewardLevels: { SeasonLevel: 2, SeasonLevelWins: 7 },
+  Skills: [{ ...skill, MatchesPlayed: 7, WinStreak: -4 }, { ...skill, Playlist: 0, Tier: 0, MatchesPlayed: 0, WinStreak: 1 }],
+} }
+
+test('full profile: one request, and nothing about other people', async () => {
+  reply({ 'Players/GetFullProfile': [200, full] })
+  const p = await getFullProfile({ primaryId: 'Epic|abc|0' }, api)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(p, {
+    playerId: 'Epic|abc|0', name: 'Fulano', club: { name: 'Club', tag: 'CLB' }, stats: { Wins: 3276 }, reward: { level: 2, wins: 7 },
+    modes: [{ playlist: 11, tier: 16, rank: 'Champion I', division: 'III', mmr: 1135, matches: 7, streak: -4 },
+      { playlist: 0, tier: 0, rank: 'Unranked', division: null, mmr: 1135, matches: 0, streak: 1 }],
+  })
+})
+
+test('full profile by name: only an exact match counts', async () => {
+  const user = (AccountID, DisplayName) => ({ AccountID, LinkedAccounts: [{ IdentityProvider: 'Steam', AccountID: '1', DisplayName }] })
+  reply({ 'Players/GetFullProfile': [200, full], 'Resolver/ResolveUser': [200, { Result: { AccountID: 'e1' } }],
+    'Resolver/SearchUsers': [200, { Result: { Users: [user('no', 'Fulano2'), user('null', null), user('yes', 'FULANO')] } }] })
+  assert.equal((await getFullProfile({ platform: 'Epic', name: 'fulano' }, api)).playerId, 'Epic|e1|0')
+  assert.equal((await getFullProfile({ platform: 'Steam', name: 'fulano' }, api)).playerId, 'Epic|yes|0')
+  await assert.rejects(getFullProfile({ platform: 'Steam', name: 'fula' }, api), { status: 404 })
 })
 
 test('errors keep a useful status, also inside HTTP 200', async () => {

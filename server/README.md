@@ -9,6 +9,8 @@ App → https://roypara.com/api/rank (Worker) → túnel con Cloudflare Access �
 
 - `GET /rank?id=Epic|abc|0&name=Fulano`: el perfil. Con `&fresh=1`, como mucho 30 s de
   antigüedad (tu MMR al acabar); sin él, 15 min.
+- Con `&full=1`, el perfil completo de la pestaña **Perfil**. También se puede pedir sin `id`,
+  por nombre: `platform=Epic&name=Fulano` (o `Steam`, `PS4`, `XboxOne`).
 - `GET /health`: estado y caducidad del token. No gasta Prime y el túnel no la publica.
 
 Solo escucha en `127.0.0.1:8787`. Límites, al principio de `index.js`: 60 consultas por minuto
