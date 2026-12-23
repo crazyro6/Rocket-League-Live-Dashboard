@@ -158,6 +158,14 @@ Windows muestrea cada ~15 ms y con ráfagas tan cortas da cifras al azar):
 | Partida a la vista, con el turbo moviéndose | 10,5 % | 1,8 % (a saltos) | 4,8 % (fluido) |
 | Memoria de vídeo | ~70 MB | 0 | 0 |
 
+Y en dos partidas 1v1 **reales** (23-12-2026, i5-14600KF, medido cada 2 s). El juego gastaba
+mientras tanto casi dos núcleos (183 %) y 6,6 GB:
+
+| | CPU media | Memoria |
+|---|---|---|
+| Ventana a la vista en otro monitor | **1,3 % de un núcleo** (máximo 2,5 %) | 87 MB |
+| En la bandeja | **0,07 % de un núcleo** (máximo 1,4 %, al leer el MMR) | 6 MB |
+
 De dónde sale, por si se toca algo de esto:
 
 - **En la bandeja no hay ventana.** Se destruye WebView2 entero y solo queda Rust grabando.
