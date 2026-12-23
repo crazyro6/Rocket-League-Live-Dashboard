@@ -34,7 +34,7 @@ ejemplo un tema de [ntfy](https://ntfy.sh) con un nombre difícil de adivinar:
 Necesita Node 18 o posterior y git. No hay que instalar paquetes de npm.
 
 ```bash
-sudo git clone --depth 1 -b tauri https://github.com/crazyro6/Rocket-League-Live-Dashboard /opt/rl-ranks
+sudo git clone --depth 1 https://github.com/crazyro6/Rocket-League-Live-Dashboard /opt/rl-ranks
 sudo cp /opt/rl-ranks/server/rl-ranks.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable rl-ranks
