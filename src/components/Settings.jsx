@@ -6,9 +6,9 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
-import { exportSessions, importSessions, useSessions } from '../sessions'
+import { exportBackup, importBackup, useSessions } from '../sessions'
 import { REPO_URL, checkForUpdate } from '../updates'
-import { forgetPlayer, useChosenPlayer } from '../profile'
+import { addFavorites, forgetPlayer, useChosenPlayer, useFavorites } from '../profile'
 import { PlayerForm } from './Profile'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
@@ -134,9 +134,10 @@ function Updates() {
   )
 }
 
-// Todo el historial en un archivo, para cambiar de PC o formatear.
+// El historial y los favoritos en un archivo, para cambiar de PC o formatear.
 function Backup() {
   const { sessions, ready } = useSessions()
+  const favorites = useFavorites()
   const [status, setStatus] = useState(null) // { kind, text }
   const input = useRef(null)
   const save = async () => {
@@ -144,8 +145,8 @@ function Backup() {
     try {
       // Con la hora, para no pisar una copia anterior.
       const name = `rl-match-pulse-${new Date().toLocaleString('sv').slice(0, 16).replace(' ', '-').replace(':', '.')}.json`
-      const path = await invoke('backup_save', { name, text: exportSessions() })
-      setStatus({ kind: 'pos', text: t('set.backup.saved', { path, n: sessions.length }) })
+      const path = await invoke('backup_save', { name, text: exportBackup(favorites) })
+      setStatus({ kind: 'pos', text: t('set.backup.saved', { path, n: sessions.length, f: favorites.length }) })
       revealItemInDir(path).catch(() => {})
     } catch (err) {
       setStatus({ kind: 'neg', text: t('set.backup.saveError', { msg: String(err) }) })
@@ -154,8 +155,10 @@ function Backup() {
   const load = async (file) => {
     if (!file) return
     try {
-      const n = await importSessions(await file.text())
-      setStatus({ kind: 'pos', text: t(n ? 'set.backup.loaded' : 'set.backup.nothing', { n }) })
+      const backup = await importBackup(await file.text())
+      const n = backup.added
+      const f = addFavorites(backup.favorites)
+      setStatus({ kind: 'pos', text: t(n || f ? 'set.backup.loaded' : 'set.backup.nothing', { n, f }) })
     } catch (err) {
       console.warn('import:', err)
       setStatus({ kind: 'neg', text: t('set.backup.loadError') })
@@ -165,7 +168,7 @@ function Backup() {
     <div className="set-row stack">
       <div><div className="set-label">{t('set.backup')}</div><p>{t('set.backup.help')}</p></div>
       <div className="set-field">
-        <button type="button" className="btn" disabled={!sessions.length} onClick={save}>{t('set.backup.save')}</button>
+        <button type="button" className="btn" disabled={!sessions.length && !favorites.length} onClick={save}>{t('set.backup.save')}</button>
         <button type="button" className="btn" disabled={!ready} onClick={() => input.current.click()}>{t('set.backup.load')}</button>
         <input ref={input} type="file" accept=".json" hidden onChange={(e) => { load(e.target.files[0]); e.target.value = '' }} />
       </div>

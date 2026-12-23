@@ -3,7 +3,7 @@ import { t, getLang } from '../i18n'
 import { mmrPoints } from '../history'
 import { useSessions } from '../sessions'
 import ProfileMine from './ProfileMine'
-import { choosePlayer, currentPlayer, loadProfile, playerKey, useChosenPlayer } from '../profile'
+import { choosePlayer, currentPlayer, loadProfile, playerKey, toggleFavorite, useChosenPlayer, useFavorites } from '../profile'
 
 const PLATFORMS = [['Epic', 'Epic'], ['Steam', 'Steam'], ['PS4', 'PlayStation'], ['XboxOne', 'Xbox']]
 // En el orden en que se enseñan. Lo que no esté aquí (modos retirados) no sale.
@@ -83,6 +83,7 @@ function Mode({ mode: m, label, best }) {
 function Profile({ viewed, onView, onChangePlayer, onOpenHistory }) {
   useChosenPlayer() // repinta si se cambia
   const { sessions } = useSessions()
+  const favorites = useFavorites()
   const player = viewed || currentPlayer()
   const id = player && playerKey(player)
   const [result, setResult] = useState(null) // { id, at, data } | { id, error }
@@ -112,11 +113,20 @@ function Profile({ viewed, onView, onChangePlayer, onOpenHistory }) {
     )
   }
 
-  const search = <PlayerFields key={id} label={t('prof.search')} action={t('prof.searchDo')} onSubmit={(platform, name) => onView({ platform, name })} />
   const back = viewed
     ? <button type="button" className="btn" onClick={() => onView(null)}>{t('prof.mine')}</button>
     : <button type="button" className="btn" onClick={onChangePlayer}>{t('prof.change')}</button>
   const { data: p, error, at } = result?.id === id ? result : {}
+  const favorite = !!p && favorites.some((f) => f.primaryId === p.playerId)
+  const search = <>
+    <PlayerFields key={id} label={t('prof.search')} action={t('prof.searchDo')} onSubmit={(platform, name) => onView({ platform, name })} />
+    {favorites.length > 0 && (
+      <div className="pfavs" role="group" aria-label={t('prof.favorites')}>
+        <span className="muted">{t('prof.favorites')}</span>
+        {favorites.map((f) => <button key={f.primaryId} type="button" className="btn" translate="no" aria-pressed={!!viewed && f.primaryId === (p?.playerId ?? viewed.primaryId)} onClick={() => onView(f)}>{f.name}</button>)}
+      </div>
+    )}
+  </>
   const errorText = error && t(error.status === 404 ? 'prof.notFound' : 'prof.error')
   if (!p) {
     return (
@@ -142,6 +152,7 @@ function Profile({ viewed, onView, onChangePlayer, onOpenHistory }) {
         {p.club && <span className="muted">{t('prof.club')} <span translate="no">{p.club.name}</span></span>}
         <span className="muted pat">{t('prof.at', { time: new Date(at).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) })}</span>
         <button type="button" className="btn" disabled={busy} onClick={refresh}>{t(busy ? 'prof.loading' : 'prof.refresh')}</button>
+        {viewed && <button type="button" className="btn" aria-pressed={favorite} onClick={() => toggleFavorite({ primaryId: p.playerId, name: p.name })}><span aria-hidden="true">{favorite ? '★' : '☆'} </span>{t(favorite ? 'prof.favoriteOn' : 'prof.favoriteOff')}</button>}
         {back}
         <a className="btn" href={`https://rocketleague.tracker.network/rocket-league/profile/epic/${encodeURIComponent(p.name)}`} target="_blank" rel="noreferrer" aria-label={t('card.open', { name: p.name })}>{t('card.tracker')}<span aria-hidden="true"> ↗</span></a>
       </div>

@@ -17,6 +17,27 @@ export const useChosenPlayer = () => useSyncExternalStore((cb) => { subs.add(cb)
 // Un jugador puede venir solo con su nombre, desde el buscador.
 export const playerKey = (p) => p.primaryId || `${p.platform}|${p.name.toLowerCase()}`
 
+// --- Favoritos: [{ primaryId, name }], en el orden en que se guardaron ---
+const FAVORITES_KEY = 'rl-profile-favorites'
+let favorites = []
+try { if (!DEMO) favorites = JSON.parse(localStorage.getItem(FAVORITES_KEY)) || [] } catch { /* corrupto: vacío */ }
+export const useFavorites = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, () => favorites)
+export function toggleFavorite({ primaryId, name }) {
+  const rest = favorites.filter((f) => f.primaryId !== primaryId)
+  saveFavorites(rest.length < favorites.length ? rest : [...rest, { primaryId, name }])
+}
+function saveFavorites(list) {
+  favorites = list
+  try { if (!DEMO) localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites)) } catch { /* lleno */ }
+  notify()
+}
+// De una copia de seguridad: suma los que falten. -> cuántos.
+export function addFavorites(list) {
+  const missing = [...new Map(list.map((f) => [f.primaryId, f])).values()].filter((f) => !favorites.some((g) => g.primaryId === f.primaryId))
+  if (missing.length) saveFavorites([...favorites, ...missing])
+  return missing.length
+}
+
 const DEMO_PLAYER = { primaryId: 'demo', name: 'RocketFan' }
 export const currentPlayer = () => (DEMO ? DEMO_PLAYER : chosen || getMe())
 

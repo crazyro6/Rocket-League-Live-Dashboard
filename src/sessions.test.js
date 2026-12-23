@@ -12,19 +12,20 @@ globalThis.window = { __TAURI_INTERNALS__: { invoke: async (cmd, args) => {
   if (full) throw new Error('disk full')
   disk = args.text
 } } }
-const { exportSessions, importSessions, isSaved, loaded, parseBackup, saved } = await import('./sessions.js')
+const { exportBackup, importBackup, isSaved, loaded, parseBackup, saved } = await import('./sessions.js')
 await loaded
 const ids = () => JSON.parse(disk).sessions.map((s) => `${s.id}:${s.matches.length}`)
 
 test('a backup brings everything back on another PC', () => {
-  assert.deepEqual(parseBackup(exportSessions()), JSON.parse(disk).sessions)
+  const favorites = [{ primaryId: 'Epic|abc|0', name: 'Amigo' }]
+  assert.deepEqual(parseBackup(exportBackup(favorites)), { sessions: JSON.parse(disk).sessions, favorites })
 })
 
 test('importing adds what is missing and never deletes', async () => {
   const backup = JSON.stringify({ version: 1, sessions: [session(30, match('d')), session(10, match('c')), session(20, match('a'))] })
-  assert.equal(await importSessions(backup), 2)
+  assert.deepEqual(await importBackup(backup), { added: 2, favorites: [] }) // de antes de los favoritos
   assert.deepEqual(ids(), ['10:1', '20:2', '30:1']) // la 20 tenía más partidas aquí
-  assert.equal(await importSessions(backup), 0)
+  assert.equal((await importBackup(backup)).added, 0)
   assert.ok(isSaved('c') && !isSaved('z'))
 })
 
@@ -35,15 +36,17 @@ test('a file that is not a backup changes nothing', async () => {
     JSON.stringify({ version: 1, sessions: [session(40, match('x')), session('41', match('y'))] }),
     JSON.stringify({ version: 1, sessions: [session(40, match('x', { mmrDelta: '<b>' }))] }),
     JSON.stringify({ version: 1, sessions: [session(40, match('x', { stats: null }))] })]
-  for (const text of bad) await assert.rejects(importSessions(text), undefined, text)
+  const ok = [session(40, match('x'))]
+  for (const favorites of [{}, [null], [{ primaryId: 'Epic|a|0' }], [{ primaryId: '../x', name: 'a' }], [{ primaryId: 'Epic|a|0', name: 'a'.repeat(65) }]]) bad.push(JSON.stringify({ version: 1, sessions: ok, favorites }))
+  for (const text of bad) await assert.rejects(importBackup(text), undefined, text)
   assert.equal(disk, before)
-  const [clean] = parseBackup(JSON.stringify({ version: 1, sessions: [{ ...session(40, match('x', { result: 'draw', extra: 1 })), extra: 1 }] }))
+  const { sessions: [clean] } = parseBackup(JSON.stringify({ version: 1, sessions: [{ ...session(40, match('x', { result: 'draw', extra: 1 })), extra: 1 }] }))
   assert.deepEqual([clean.extra, clean.matches[0].extra, clean.matches[0].result], [undefined, undefined, null])
 })
 
 test('a failed save is reported, and the tray recording is not given up', async () => {
   assert.equal(await saved(), true)
   full = true
-  await assert.rejects(importSessions(JSON.stringify({ version: 1, sessions: [session(50, match('e'))] })), /disk full/)
+  await assert.rejects(importBackup(JSON.stringify({ version: 1, sessions: [session(50, match('e'))] })), /disk full/)
   assert.equal(await saved(), false)
 })
