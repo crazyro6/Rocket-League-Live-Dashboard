@@ -73,29 +73,43 @@ fn attach(recorder: State<'_, Recorder>, on_messages: Channel<Vec<Message>>) -> 
   recorder.attach(on_messages)
 }
 
+// Lo que recibió la ventana al abrirse ya está en el historial.
+#[tauri::command]
+fn confirm(recorder: State<'_, Recorder>) {
+  recorder.confirm();
+}
+
 // --- Historial de sesiones: un JSON en la carpeta de datos de la app ---
-fn sessions_file(app: &AppHandle) -> Result<PathBuf, String> {
+fn data_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
   let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
   std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-  Ok(dir.join("sessions.json"))
+  Ok(dir.join(name))
 }
 
 // None = todavía no hay archivo. Un error de lectura es otra cosa: el front no debe pisarlo.
 #[tauri::command]
 fn sessions_load(app: AppHandle) -> Result<Option<String>, String> {
-  match std::fs::read_to_string(sessions_file(&app)?) {
+  match std::fs::read_to_string(data_file(&app, "sessions.json")?) {
     Ok(text) => Ok(Some(text)),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
     Err(e) => Err(e.to_string()),
   }
 }
 
-// Se escribe aparte y se renombra: un corte a medias no estropea lo que había.
 #[tauri::command]
 fn sessions_save(app: AppHandle, text: String) -> Result<(), String> {
-  let file = sessions_file(&app)?;
-  let tmp = file.with_extension("tmp");
-  std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| e.to_string())
+  recorder::write_file(&data_file(&app, "sessions.json")?, &text).map_err(|e| e.to_string())
+}
+
+// La copia de seguridad va a Descargas. Devuelve la ruta.
+#[tauri::command]
+fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, String> {
+  if !name.ends_with(".json") || name.contains(['/', '\\', ':']) {
+    return Err("invalid name".into());
+  }
+  let file = app.path().download_dir().map_err(|e| e.to_string())?.join(name);
+  recorder::write_file(&file, &text).map_err(|e| e.to_string())?;
+  Ok(file)
 }
 
 // --- curl ---
@@ -229,10 +243,13 @@ fn set_webview_awake(window: &WebviewWindow, awake: bool) {
 // La ventana se crea al abrirla y se destruye al cerrarla: WebView2 son más de 100 MB, y
 // en la bandeja no hace falta (graba recorder.rs).
 // En su propio hilo: en Windows, crear una ventana desde un evento se bloquea.
+// De una en una: crearla tarda, y pedirla dos veces abriría dos, cada una con su historial.
+static OPENING: Mutex<()> = Mutex::new(());
 fn open_main(app: &AppHandle, visible: bool) {
   let app = app.clone();
   std::thread::spawn(move || {
     app.state::<AppState>().boot_hidden.store(!visible, Relaxed);
+    let _turn = OPENING.lock();
     let window = app.get_webview_window("main").or_else(|| {
       let config = app.config().app.windows.first()?;
       let builder = WebviewWindowBuilder::from_config(&app, config).ok()?;
@@ -296,6 +313,9 @@ pub fn run() {
         })
         .build(app)?;
       app.manage(TrayMenu { open, quit });
+      if let Ok(file) = data_file(app.handle(), "pending.json") {
+        app.state::<Recorder>().restore(file);
+      }
       let handle = app.handle().clone();
       std::thread::spawn(move || handle.state::<Recorder>().run());
       let handle = app.handle().clone();
@@ -322,7 +342,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, sessions_load, sessions_save, tracker_fetch])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, tracker_fetch])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

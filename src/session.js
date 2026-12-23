@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { DEMO } from './demo.js'
 import { getSettings } from './settings.js'
-import { saveSession } from './sessions.js'
+import { STATS, isSaved, saveSession } from './sessions.js'
 
 // La sesión en curso: partidas, MMR y totales. Vive fuera de React porque, al abrir la
 // ventana tras horas en la bandeja, pueden entrar varias sesiones de golpe y cada una
 // tiene que quedar guardada. Sobrevive a cierres (localStorage) y se copia al historial.
 const KEY = 'rl-session-v1'
-const EMPTY_STATS = { goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0, mvps: 0 }
+const EMPTY_STATS = Object.fromEntries(STATS.map((k) => [k, 0]))
 
 export const PLAYLISTS = [
   { id: 10, label: '1v1', color: '#0fa292' },
@@ -67,6 +67,7 @@ export function touchSession(at) {
 }
 
 export function addMatch({ stats, ...match }) {
+  if (isSaved(match.id)) return
   const totals = { ...session.sessionStats }
   for (const k of Object.keys(totals)) totals[k] += stats[k] || 0
   commit({

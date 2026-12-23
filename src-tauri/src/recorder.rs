@@ -2,12 +2,13 @@
 // front lo nuevo cada poco; sin ella (en la bandeja), lo guarda resumido, y al abrirla
 // el front lo procesa todo con su hora original. Así en segundo plano no hace falta
 // tener un WebView2 vivo.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::io::{ErrorKind, Read};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 
@@ -75,7 +76,14 @@ pub fn event_name(msg: &str) -> Option<&str> {
   rest.split('"').next()
 }
 
+// Se escribe aparte y se renombra: un corte a medias no estropea lo que había.
+pub fn write_file(file: &Path, text: &str) -> std::io::Result<()> {
+  let tmp = file.with_extension("tmp");
+  std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, file))
+}
+
 // --- El registro ---
+#[derive(Serialize, Deserialize)]
 struct Entry {
   at: u64,
   msg: Box<RawValue>,
@@ -171,34 +179,85 @@ pub struct Message {
 struct Inner {
   log: Log,
   sink: Option<Channel<Vec<Message>>>,
+  // Desde cuándo es lo que se dio a la ventana actual y aún no ha dicho que está guardado.
+  unconfirmed: Option<u64>,
   connected: bool,
+}
+
+impl Inner {
+  // Sin ventana. Lo que no llegó a confirmar se le dará a la siguiente (el front no repite partidas).
+  fn release(&mut self) {
+    self.sink = None;
+    if let Some(from) = self.unconfirmed.take() {
+      self.log.entries.iter_mut().filter(|e| e.at >= from).for_each(|e| e.sent = false);
+    }
+  }
 }
 
 pub struct Recorder {
   inner: Mutex<Inner>,
+  // Lo grabado sin ventana: si la app se cierra antes de abrirla, no se pierde.
+  file: OnceLock<PathBuf>,
   pub interval_ms: AtomicU64,
   pub port: AtomicU16,
 }
 
 impl Recorder {
   pub fn new() -> Self {
-    Self { inner: Mutex::default(), interval_ms: AtomicU64::new(250), port: AtomicU16::new(49123) }
+    Self { inner: Mutex::default(), file: OnceLock::new(), interval_ms: AtomicU64::new(250), port: AtomicU16::new(49123) }
+  }
+
+  // Al arrancar, antes de que haya ventana.
+  pub fn restore(&self, file: PathBuf) {
+    let mut log = Log::default();
+    if let Ok(text) = std::fs::read_to_string(&file) {
+      match serde_json::from_str::<Vec<Entry>>(&text) {
+        Ok(entries) => log.entries = entries,
+        Err(e) => eprintln!("{}: {e}", file.display()),
+      }
+    }
+    // Si acaba de terminar, aún se puede mirar su MMR.
+    log.match_end = log.entries.iter().rev().find(|e| matches!(event_name(e.msg.get()), Some("MatchEnded" | "MatchDestroyed"))).map_or(0, |e| e.at);
+    self.inner.lock().unwrap().log = log;
+    let _ = self.file.set(file);
+  }
+
+  fn save(&self, log: &Log) {
+    let Some(file) = self.file.get() else { return };
+    if let Err(e) = serde_json::to_string(&log.entries).map_err(Into::into).and_then(|text| write_file(file, &text)) {
+      eprintln!("{}: {e}", file.display());
+    }
+  }
+
+  // La ventana ya tiene en el historial lo que recibió al abrirse.
+  pub fn confirm(&self) {
+    self.inner.lock().unwrap().unconfirmed = None;
+    if let Some(file) = self.file.get() {
+      let _ = std::fs::remove_file(file);
+    }
   }
 
   // Devuelve si el juego está conectado ahora mismo.
   pub fn attach(&self, sink: Channel<Vec<Message>>) -> bool {
     let mut inner = self.inner.lock().unwrap();
+    inner.release();
+    inner.unconfirmed = inner.log.entries.iter().find(|e| !e.sent).map(|e| e.at);
     let _ = sink.send(inner.log.take(true));
     inner.sink = Some(sink);
     inner.connected
   }
 
   pub fn detach(&self) {
-    self.inner.lock().unwrap().sink = None;
+    self.inner.lock().unwrap().release();
   }
 
   pub fn push(&self, msg: String) {
-    self.inner.lock().unwrap().log.push(now_ms(), msg);
+    let worth_saving = matches!(event_name(&msg), Some("MatchEnded" | "MatchDestroyed" | "Mmr"));
+    let mut inner = self.inner.lock().unwrap();
+    inner.log.push(now_ms(), msg);
+    if worth_saving && inner.sink.is_none() {
+      self.save(&inner.log);
+    }
   }
 
   fn set_connected(&self, connected: bool) {
@@ -343,5 +402,56 @@ mod tests {
     let all = log.take(true);
     assert_eq!(names(&all), ["MatchCreated", "U5", "MatchEnded", "MatchCreated", "MatchCreated"]);
     assert_eq!(all.iter().map(|m| m.old).collect::<Vec<_>>(), [true, true, false, false, false]);
+  }
+  // Lo que recibe una ventana al abrirse: (nombre, ya contado).
+  fn open_window(recorder: &Recorder) -> String {
+    let got = std::sync::Arc::new(Mutex::new(String::new()));
+    let out = got.clone();
+    recorder.attach(Channel::new(move |body| {
+      if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+        *out.lock().unwrap() = json;
+      }
+      Ok(())
+    }));
+    let batch: Vec<serde_json::Value> = serde_json::from_str(&got.lock().unwrap()).unwrap();
+    batch.iter().map(|m| format!("{}{}", m["msg"]["Event"].as_str().unwrap(), if m["old"] == true { "(old)" } else { "" })).collect::<Vec<_>>().join(" ")
+  }
+
+  #[test]
+  fn what_the_tray_records_survives_a_restart_until_the_window_saves_it() {
+    let file = std::env::temp_dir().join(format!("rl-pending-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let start = || {
+      let recorder = Recorder::new();
+      recorder.restore(file.clone());
+      recorder
+    };
+    let app = start();
+    app.push(event("MatchCreated"));
+    app.push(state(2, 1));
+    assert!(!file.exists()); // a medias no se escribe
+    app.push(event("MatchEnded"));
+    drop(app); // cierre a lo bruto: actualización, apagado…
+
+    let app = start();
+    assert!(app.unattended_match().unwrap().1 > 0);
+    assert_eq!(open_window(&app), "MatchCreated UpdateState MatchEnded");
+    app.detach(); // la ventana se cierra sin confirmar
+    assert_eq!(open_window(&app), "MatchCreated UpdateState MatchEnded");
+    drop(app); // o se cierra la app
+
+    let app = start();
+    assert_eq!(open_window(&app), "MatchCreated UpdateState MatchEnded");
+    app.confirm();
+    assert!(!file.exists());
+    app.push(event("MatchEnded")); // con ventana, lo guarda ella
+    assert!(!file.exists());
+    app.detach();
+    app.push(event(r#"Mmr"#));
+    assert_eq!(open_window(&start()), "MatchCreated(old) UpdateState(old) MatchEnded(old) MatchEnded Mmr");
+
+    std::fs::write(&file, "{roto").unwrap();
+    assert_eq!(open_window(&start()), "");
+    let _ = std::fs::remove_file(&file);
   }
 }

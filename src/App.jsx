@@ -12,6 +12,7 @@ import { DEMO, startDemo, demoProfile } from './demo'
 import { t, useLang } from './i18n'
 import { useSettings, pushPrefs } from './settings'
 import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } from './session'
+import { loaded, saved } from './sessions'
 import { lookupRanks, rememberMe } from './ranks'
 import { skillsProfile } from './prime'
 
@@ -583,8 +584,16 @@ function App() {
         return
       }
       const onMessages = new Channel()
-      onMessages.onmessage = handleBatch
-      invoke('attach', { onMessages }).then((online) => isMounted && setConnected(online))
+      let confirmed = false
+      onMessages.onmessage = (batch) => {
+        handleBatch(batch)
+        if (confirmed) return
+        confirmed = true
+        // Hasta que esto no llega, Rust conserva lo grabado en la bandeja.
+        saved().then((ok) => ok && invoke('confirm'))
+      }
+      // Con el historial leído, para no contar dos veces una partida.
+      loaded.then(() => isMounted && invoke('attach', { onMessages }).then((online) => isMounted && setConnected(online)))
     })
 
     return () => {

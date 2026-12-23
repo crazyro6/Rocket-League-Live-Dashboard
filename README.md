@@ -44,6 +44,8 @@ No hace falta Node ni ningún servidor para usarla.
   jugado, con filtros por periodo y modo, y comparación con el periodo anterior.
 - **Una sesión** empieza con la primera partida y termina tras 2 h sin jugar (se cambia
   en Ajustes) o con el botón **Nueva**.
+- **Copia de seguridad**: en **Ajustes → Sesión** se exporta todo el historial a un archivo y
+  se importa en otro PC. Importar solo añade lo que falte. Actualizar la app no lo borra.
 
 ---
 
@@ -136,7 +138,8 @@ con `npx tauri icon`. `icon.ico` y `tray.png` usan el dibujo `-small` en los tam
   - `watch_mmr` mira tu MMR tras cada partida cuando no hay ventana.
   - `tracker_fetch` lanza el `curl` del sistema contra la API de tracker.gg (solo esa
     URL), para esquivar el filtrado por *fingerprint* TLS.
-  - Las sesiones se guardan en `%APPDATA%\com.rlmatchpulse.desktop\sessions.json`.
+  - Las sesiones se guardan en `%APPDATA%\com.rlmatchpulse.desktop\sessions.json`. Lo grabado
+    en la bandeja espera en `pending.json` hasta que se abre la ventana y lo pasa al historial.
 - **React** (`src/`) hace el resto: `App.jsx` interpreta los mensajes del juego,
   `session.js` lleva la sesión en curso, `sessions.js` el historial, y pide los rangos
   con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token propio; si

@@ -1,8 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
+import { invoke } from '@tauri-apps/api/core'
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart'
+import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
+import { DEMO } from '../demo'
+import { exportSessions, importSessions, useSessions } from '../sessions'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
 const SECTIONS = ['general', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
@@ -96,6 +100,46 @@ function Port({ value }) {
   )
 }
 
+// Todo el historial en un archivo, para cambiar de PC o formatear.
+function Backup() {
+  const { sessions, ready } = useSessions()
+  const [status, setStatus] = useState(null) // { kind, text }
+  const input = useRef(null)
+  const save = async () => {
+    setStatus(null)
+    try {
+      // Con la hora, para no pisar una copia anterior.
+      const name = `rl-match-pulse-${new Date().toLocaleString('sv').slice(0, 16).replace(' ', '-').replace(':', '.')}.json`
+      const path = await invoke('backup_save', { name, text: exportSessions() })
+      setStatus({ kind: 'pos', text: t('set.backup.saved', { path, n: sessions.length }) })
+      revealItemInDir(path).catch(() => {})
+    } catch (err) {
+      setStatus({ kind: 'neg', text: t('set.backup.saveError', { msg: String(err) }) })
+    }
+  }
+  const load = async (file) => {
+    if (!file) return
+    try {
+      const n = await importSessions(await file.text())
+      setStatus({ kind: 'pos', text: t(n ? 'set.backup.loaded' : 'set.backup.nothing', { n }) })
+    } catch (err) {
+      console.warn('import:', err)
+      setStatus({ kind: 'neg', text: t('set.backup.loadError') })
+    }
+  }
+  return (
+    <div className="set-row stack">
+      <div><div className="set-label">{t('set.backup')}</div><p>{t('set.backup.help')}</p></div>
+      <div className="set-field">
+        <button type="button" className="btn" disabled={!sessions.length} onClick={save}>{t('set.backup.save')}</button>
+        <button type="button" className="btn" disabled={!ready} onClick={() => input.current.click()}>{t('set.backup.load')}</button>
+        <input ref={input} type="file" accept=".json" hidden onChange={(e) => { load(e.target.files[0]); e.target.value = '' }} />
+      </div>
+      <p role="status" className={status?.kind}>{status?.text}</p>
+    </div>
+  )
+}
+
 export default function Settings({ settings, myPrimaryId, log, connLabel, onReset, onForgetMe, onClose }) {
   const [section, setSection] = useState('general')
   const [version, setVersion] = useState('')
@@ -149,6 +193,7 @@ export default function Settings({ settings, myPrimaryId, log, connLabel, onRese
           <Row label={t('set.reset')} help={t('set.reset.help')}>
             <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) onReset() }}>{t('set.reset.do')}</button>
           </Row>
+          {!DEMO && <Backup />}
           <Row label={t('set.me')} help={t('set.me.help')}>
             <button type="button" className="btn" disabled={forgotten} onClick={() => { onForgetMe(); setForgotten(true) }}>{t(forgotten ? 'set.me.done' : 'set.me.do')}</button>
           </Row>
