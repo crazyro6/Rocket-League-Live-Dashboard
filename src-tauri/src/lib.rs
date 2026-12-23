@@ -37,7 +37,7 @@ struct TrayMenu {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum MmrSource {
   Prime { token: String, player_id: String },
-  Tracker { url: String },
+  Server { url: String },
 }
 
 // Lo que Rust necesita de los ajustes; el resto vive en src/settings.js.
@@ -137,6 +137,8 @@ async fn tracker_fetch(url: String) -> Result<String, String> {
 }
 
 // --- MMR sin ventana ---
+const RANK_SERVER: &str = "https://roypara.com/api/rank?";
+
 fn fetch_mmr(source: &MmrSource) -> Option<String> {
   let (key, path, out) = match source {
     MmrSource::Prime { token, player_id } => {
@@ -147,17 +149,18 @@ fn fetch_mmr(source: &MmrSource) -> Option<String> {
       let args = ["-X", "QUERY", "-H", "Content-Type: application/json", "-d", &body, "https://prime.rocketplanet.gg/Skills/GetPlayerSkill"];
       ("prime", "/Result/Skills", curl(&args, &format!("header = \"Authorization: Bearer {token}\"\n")).ok()?)
     }
-    MmrSource::Tracker { url } => ("tracker", "/data/segments", tracker_get(url).ok()?),
+    MmrSource::Server { url } if url.starts_with(RANK_SERVER) => ("server", "/segments", curl(&[url], "").ok()?),
+    MmrSource::Server { .. } => return None,
   };
   mmr_message(key, path, &out)
 }
 
-// {"Event":"Mmr","Data":{"prime":[Skills]}} o {"tracker":[segmentos]}, solo con lo que cambia
+// {"Event":"Mmr","Data":{"prime":[Skills]}} o {"server":[segmentos]}, solo con lo que cambia
 // de verdad. Se escribe a mano: el grabador espera "Event" delante y json! ordena las claves.
 fn mmr_message(key: &str, path: &str, out: &str) -> Option<String> {
   let mut json: serde_json::Value = serde_json::from_str(out.strip_suffix("\n__HTTP_STATUS__:200")?).ok()?;
   let mut list = json.pointer_mut(path)?.take();
-  if key == "tracker" {
+  if key == "server" {
     list.as_array_mut()?.retain(|s| s["type"] == "playlist");
   }
   Some(format!(r#"{{"Event":"Mmr","Data":{{"{key}":{list}}}}}"#))
@@ -173,8 +176,9 @@ mod tests {
     let msg = mmr_message("prime", "/Result/Skills", prime).unwrap();
     assert_eq!(recorder::event_name(&msg), Some("Mmr"));
     assert_eq!(serde_json::from_str::<serde_json::Value>(&msg).unwrap()["Data"]["prime"][0]["MMR"], 50.5);
-    let tracker = "{\"data\":{\"segments\":[{\"type\":\"overview\"},{\"type\":\"playlist\"}]}}\n__HTTP_STATUS__:200";
-    assert!(mmr_message("tracker", "/data/segments", tracker).unwrap().ends_with(r#"{"tracker":[{"type":"playlist"}]}}"#));
+    let server = "{\"segments\":[{\"type\":\"overview\"},{\"type\":\"playlist\"}]}\n__HTTP_STATUS__:200";
+    assert!(mmr_message("server", "/segments", server).unwrap().ends_with(r#"{"server":[{"type":"playlist"}]}}"#));
+    assert_eq!(mmr_message("server", "/segments", "{\"error\":\"unavailable\"}\n__HTTP_STATUS__:503"), None);
     assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:401"), None);
     assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:200"), None);
   }

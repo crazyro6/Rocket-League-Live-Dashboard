@@ -216,7 +216,7 @@ function App() {
         if (!isBotId(me)) {
           save(ME_LAST, me)
           // So that Rust can read your MMR with the window closed.
-          if (!DEMO) rememberMe({ primaryId: me, name: mePlayer.Name || '', platform, identifier }).then(pushPrefs)
+          if (!DEMO) rememberMe({ primaryId: me, name: mePlayer.Name || '' }).then(pushPrefs)
         }
       }
 
@@ -557,7 +557,7 @@ function App() {
 
         // Your MMR, read by Rust while there was no window.
         case 'Mmr':
-          if (!old) readMyMmr(data.prime ? skillsProfile(data.prime) : { segments: data.tracker }, at)
+          if (!old) readMyMmr(data.prime ? skillsProfile(data.prime) : { segments: data.server }, at)
           break
       }
     }

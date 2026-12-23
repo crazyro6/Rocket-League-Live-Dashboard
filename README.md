@@ -19,7 +19,7 @@ No hace falta Node ni ningún servidor para usarla.
     ese dato de tu propio equipo (campo *spectator*), así que se oculta en vez de
     mostrar un "0" falso.
 - **Panel de rango/MMR por jugador** de toda la partida, con datos de Prime (o de
-  tracker.gg sin token): tier, división, MMR y victorias/goles/% de tiros. Un único **toggle global 1v1 / 2v2 / 3v3** cambia
+  tracker.gg si no responden): tier, división, MMR y victorias/goles/% de tiros. Un único **toggle global 1v1 / 2v2 / 3v3** cambia
   el modo mostrado para todos a la vez.
 - **Detección fiable de victorias/derrotas**:
   - El ganador se decide por el **marcador final** (en RL no hay empates), salvo que
@@ -51,15 +51,22 @@ No hace falta Node ni ningún servidor para usarla.
 
 - Windows 10/11 (WebView2 viene de serie).
 - **Stats API de Rocket League** activada en `127.0.0.1:49123`.
-- Sin token de Prime: `curl` en el PATH (viene de serie en Windows 10/11), para
-  consultar tracker.gg sorteando su protección anti-bots.
+- `curl` en el PATH (viene de serie en Windows 10/11), para leer tu MMR con la ventana
+  cerrada y para tracker.gg.
 
 ---
 
-## Rangos con Prime (opcional)
+## De dónde salen los rangos
 
-tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
-[Prime](https://prime.rocketplanet.gg/access) los rangos salen de ahí:
+De [Prime](https://prime.rocketplanet.gg), a través de un servidor propio
+(`roypara.com/api/rank`, código en [`server/`](server/README.md)): no hace falta cuenta ni
+configurar nada. Le llegan el ID y el nombre de los jugadores de tu partida, y nada más. Si no
+responde, la app prueba con tracker.gg, que bloquea a menudo.
+
+### Con tu propio token (opcional)
+
+Con una cuenta aprobada en [Prime](https://prime.rocketplanet.gg/access), la app le pregunta
+directamente:
 
 1. **Usa una cuenta secundaria de Epic** con Rocket League (es gratis). Prime entra
    en el juego con la cuenta del token: con tu cuenta principal te echaría de la
@@ -69,7 +76,7 @@ tracker.gg bloquea a menudo las consultas. Con una cuenta aprobada en
    hasta cuándo vale y te avisa si es de la cuenta con la que juegas.
 
 El token se guarda solo en este PC. El acceso caduca (normalmente al mes); cuando
-pase, el panel muestra un aviso. Sin token, se usa tracker.gg.
+pase, el panel muestra un aviso. Al quitarlo, se vuelve al servidor.
 
 ---
 
@@ -106,7 +113,7 @@ Necesitas Node.js, Rust (rustup) y las *Build Tools* de Visual Studio con C++.
 - `npm run dev` — abre la app con recarga en caliente (Vite + Tauri).
 - `npm run app` — genera el instalador en
   `src-tauri/target/release/bundle/nsis/`.
-- `npm test` — tests de rangos, sesión e historial. Los de la grabación:
+- `npm test` — tests de rangos, servidor, sesión e historial. Los de la grabación:
   `cargo test --lib` dentro de `src-tauri/`.
 - `npm run lint` — ESLint.
 
@@ -132,8 +139,9 @@ con `npx tauri icon`. `icon.ico` y `tray.png` usan el dibujo `-small` en los tam
   - Las sesiones se guardan en `%APPDATA%\com.rlmatchpulse.desktop\sessions.json`.
 - **React** (`src/`) hace el resto: `App.jsx` interpreta los mensajes del juego,
   `session.js` lleva la sesión en curso, `sessions.js` el historial, y pide los rangos
-  con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token, o
-  a tracker.gg con caché y esperas para no provocar su bloqueo.
+  con `src/ranks.js`: a Prime (`src/prime.js`, con el HTTP de Tauri) si hay token propio; si
+  no, al servidor de rangos; y si no responde, a tracker.gg con caché y esperas.
+- **El servidor** (`server/`) importa ese mismo `src/prime.js` y corre en una Raspberry.
 
 ---
 
@@ -171,9 +179,8 @@ De dónde sale, por si se toca algo de esto:
 - **Página en blanco / sin datos del juego**: revisa que la Stats API esté activada
   (`DefaultStatsAPI.ini`) y que estés dentro de una partida.
 - **"Se detectó un ingreso duplicado" en el juego**: el token de Prime es de tu
-  cuenta principal. Usa uno de una cuenta secundaria (ver *Rangos con Prime*).
-- **Un jugador sale como "No tracker data"**: tracker.gg no lo tiene indexado todavía
-  o falló la consulta; suele resolverse al reintentar (la app reintenta hasta 3 veces).
+  cuenta principal. Usa uno de una cuenta secundaria (ver *Con tu propio token*).
+- **Un jugador sale como "Sin datos de rango"**: Prime no lo conoce.
 - **El badge YOU está en el jugador equivocado**: haz clic en tu tarjeta para fijarte
   manualmente (se guarda).
 - **El delta de MMR de la última partida tarda**: es normal, el MMR del juego se

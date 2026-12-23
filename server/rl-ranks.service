@@ -1,0 +1,21 @@
+[Unit]
+Description=Servidor de rangos de RL Match Pulse
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# Solo root lee el token; el proceso corre con un usuario sin permisos creado al vuelo.
+EnvironmentFile=/etc/rl-ranks.env
+ExecStart=/usr/bin/env node /opt/rl-ranks/server/index.js
+Restart=always
+RestartSec=30
+DynamicUser=yes
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

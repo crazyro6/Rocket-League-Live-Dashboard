@@ -14,6 +14,13 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion', 'G
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
+// Olvida lo más viejo: en el servidor (server/) esto vive meses y no puede crecer sin fin.
+export function remember(map, key, value, max = 5000) {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > max) map.delete(map.keys().next().value)
+}
+
 // api = { token, fetch }: en la app, el fetch de Tauri (el del navegador no puede por CORS).
 async function query(api, service, body, timeout = TIMEOUT_MS) {
   const res = await api.fetch(`${BASE}/${service}`, {
@@ -46,7 +53,7 @@ export async function toPlayerId(api, primaryId, name) {
     const { Users = [] } = await query(api, 'Resolver/SearchUsers', { Platform: platform, SearchTerm: name })
     const user = Users.find((u) => u.LinkedAccounts?.some((a) => a.IdentityProvider === platform && a.AccountID === id))
     if (!user) return `${platform}|${id}|0`
-    playerIds.set(primaryId, `Epic|${user.AccountID}|0`)
+    remember(playerIds, primaryId, `Epic|${user.AccountID}|0`)
   }
   return playerIds.get(primaryId)
 }
@@ -96,7 +103,7 @@ async function getCareer(api, playerId) {
         goalShotRatio: { displayValue: goals != null && shots ? ((goals / shots) * 100).toFixed(1) : undefined },
       },
     }]
-    careers.set(playerId, { at: Date.now(), segments })
+    remember(careers, playerId, { at: Date.now(), segments })
     return segments
   } catch (err) {
     console.warn(`[PRIME] career stats: ${err.message}`)

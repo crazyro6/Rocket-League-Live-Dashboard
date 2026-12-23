@@ -1,5 +1,6 @@
 // Rangos para las tarjetas. Hace lo que antes hacía proxy.js en /tracker:
-// con token de Prime los saca de Prime; sin él, de tracker.gg (vía curl en Rust).
+// con token de Prime los saca de Prime; sin él, del servidor de rangos (server/), que
+// tiene el suyo; y si ese no responde, de tracker.gg (vía curl en Rust).
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { checkPrime, getPrimeProfile, toPlayerId } from './prime.js'
@@ -9,6 +10,28 @@ export const getPrimeToken = () => localStorage.getItem(TOKEN_KEY) || ''
 export const setPrimeToken = (token) => (token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY))
 
 export const testPrimeToken = (token) => checkPrime({ token, fetch: tauriFetch })
+
+const SERVER_URL = 'https://roypara.com/api/rank' // el mismo que en lib.rs y capabilities
+const serverUrl = (primaryId, name) => `${SERVER_URL}?${new URLSearchParams({ id: primaryId, name: name || '' })}`
+let serverDownUntil = 0
+
+// -> perfil, o null si el servidor no puede contestar ahora (se prueba otra cosa).
+async function getFromServer(primaryId, name, fresh) {
+  if (Date.now() < serverDownUntil) return null
+  try {
+    const res = await tauriFetch(serverUrl(primaryId, name) + (fresh ? '&fresh=1' : ''), { signal: AbortSignal.timeout(35000) })
+    const body = await res.json()
+    if (res.ok && body.segments) return body
+    if (res.status === 400) return null // solo este jugador no vale: los demás, sí
+    throw fail(res.status, body.error)
+  } catch (err) {
+    // El Worker también da 404 si la ruta no existe: solo este es "no hay tal jugador".
+    if (err.status === 404 && err.message === 'player not found') throw err
+    console.warn(`[RANKS] server: ${err.message || err}`)
+    serverDownUntil = Date.now() + 60 * 1000
+    return null
+  }
+}
 
 const TRACKER_BASE = 'https://api.tracker.gg/api/v2/rocket-league/standard/profile'
 
@@ -114,27 +137,29 @@ function getTracker(platform, identifier, fresh) {
 
 // De dónde leer tu MMR sin la ventana abierta (lo hace Rust tras cada partida).
 const ME_KEY = 'rl-mmr-source'
-export async function rememberMe({ primaryId, name, platform, identifier }) {
+export async function rememberMe({ primaryId, name }) {
   const token = getPrimeToken()
   let playerId = primaryId.startsWith('Epic|') ? primaryId : null
   if (!playerId && token) playerId = await toPlayerId({ token, fetch: tauriFetch }, primaryId, name).catch(() => null)
-  const segment = TRACKER_PLATFORM_MAP[platform]
-  localStorage.setItem(ME_KEY, JSON.stringify({ playerId, url: segment ? `${TRACKER_BASE}/${segment}/${encodeURIComponent(identifier)}` : null }))
+  localStorage.setItem(ME_KEY, JSON.stringify({ playerId, primaryId, name }))
 }
 export function getMmrSource() {
-  const { playerId, url } = JSON.parse(localStorage.getItem(ME_KEY) || '{}')
+  // Hasta la 0.3.1 no se guardaba primaryId; en Epic es el mismo que playerId.
+  const { playerId, primaryId = playerId, name } = JSON.parse(localStorage.getItem(ME_KEY) || '{}')
   const token = getPrimeToken()
   if (token) return playerId ? { kind: 'prime', token, playerId } : null
-  return url ? { kind: 'tracker', url } : null
+  return primaryId ? { kind: 'server', url: `${serverUrl(primaryId, name)}&fresh=1` } : null
 }
 
 // -> { data, cache }. Rechaza con .status (+ .retryAfter), como hacía /tracker.
-export function lookupRanks({ platform, identifier, primaryId, name, fresh }) {
+export async function lookupRanks({ platform, identifier, primaryId, name, fresh }) {
   const token = getPrimeToken()
   if (token && primaryId) {
-    return getPrimeProfile(primaryId, name || identifier, { token, fetch: tauriFetch }).then((data) => ({ data, cache: 'prime' }))
+    return { data: await getPrimeProfile(primaryId, name || identifier, { token, fetch: tauriFetch }), cache: 'prime' }
   }
+  const data = primaryId && await getFromServer(primaryId, name || identifier, fresh)
+  if (data) return { data, cache: 'server' }
   const trackerPlatform = TRACKER_PLATFORM_MAP[(platform || '').toLowerCase()]
-  if (!trackerPlatform || !identifier) return Promise.reject(fail(400, `Invalid platform or identifier (got ${platform}/${identifier})`))
+  if (!trackerPlatform || !identifier) throw fail(400, `Invalid platform or identifier (got ${platform}/${identifier})`)
   return getTracker(trackerPlatform, identifier, fresh)
 }

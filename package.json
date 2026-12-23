@@ -9,7 +9,7 @@
     "build": "vite build",
     "app": "tauri build",
     "lint": "eslint .",
-    "test": "node --test src/*.test.js",
+    "test": "node --test src/*.test.js server/*.test.js",
     "tauri": "tauri"
   },
   "dependencies": {

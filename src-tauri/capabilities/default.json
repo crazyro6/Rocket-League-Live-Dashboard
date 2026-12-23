@@ -1,12 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Ventana principal: comandos propios, Prime por HTTP, abrir enlaces en el navegador y arranque con Windows",
+  "description": "Ventana principal: comandos propios, Prime y el servidor de rangos por HTTP, abrir enlaces en el navegador y arranque con Windows",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "opener:default",
     "autostart:default",
-    { "identifier": "http:default", "allow": [{ "url": "https://prime.rocketplanet.gg/*" }] }
+    { "identifier": "http:default", "allow": [{ "url": "https://prime.rocketplanet.gg/*" }, { "url": "https://roypara.com/api/rank" }] }
   ]
 }
