@@ -21,10 +21,8 @@ El acceso de Prime caduca al mes; lo renueva @steveloper en Discord.
 
 1. En <https://prime.rocketplanet.gg/access>, con la **cuenta secundaria**, pulsa **Copy token**.
    Con la cuenta con la que juegas, Prime te echaría de la partida.
-2. En la Pi, cambia la línea `PRIME_TOKEN=` y guarda (Ctrl+O, Intro, Ctrl+X):
-   `sudo nano /etc/rl-ranks.env`
-3. `sudo systemctl restart rl-ranks`
-4. `curl -s localhost:8787/health` debe dar `"ok":true` y la fecha nueva en `expiresAt`.
+2. En la Pi: `sudo bash /opt/rl-ranks/server/token.sh`, y pégalo cuando lo pida. Dice hasta
+   cuándo vale y de qué cuenta es; si Prime no lo acepta, deja el que había.
 
 Desde 7 días antes lo avisa a diario en el registro (`journalctl -u rl-ranks`). Para que llegue
 también al móvil, añade a `/etc/rl-ranks.env` una dirección que acepte un POST con texto, por
@@ -37,18 +35,14 @@ Necesita Node 20 o posterior y git. No hay que instalar paquetes de npm.
 
 ```bash
 sudo git clone --depth 1 -b tauri https://github.com/crazyro6/Rocket-League-Live-Dashboard /opt/rl-ranks
-sudo install -m 600 /dev/null /etc/rl-ranks.env
-sudo nano /etc/rl-ranks.env          # PRIME_TOKEN=...
 sudo cp /opt/rl-ranks/server/rl-ranks.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now rl-ranks
+sudo systemctl enable rl-ranks
+sudo bash /opt/rl-ranks/server/token.sh
 ```
 
-**Comprobar la cuenta antes de abrirlo.** Esto dice de qué cuenta es el token (no la uses para jugar):
-
-```bash
-sudo sh -c 'set -a; . /etc/rl-ranks.env; node /opt/rl-ranks/server/index.js --check'
-```
+El último pide el token y dice de qué cuenta es: no puede ser la que usas para jugar. Está en
+`/etc/rl-ranks.env`, que solo lee root.
 
 **Túnel:** en la configuración de `cloudflared`, antes de la regla final, y reiniciarlo:
 
