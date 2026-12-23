@@ -180,7 +180,8 @@ De dónde sale, por si se toca algo de esto:
   (`DefaultStatsAPI.ini`) y que estés dentro de una partida.
 - **"Se detectó un ingreso duplicado" en el juego**: el token de Prime es de tu
   cuenta principal. Usa uno de una cuenta secundaria (ver *Con tu propio token*).
-- **Un jugador sale como "Sin datos de rango"**: Prime no lo conoce.
+- **Un jugador sale como "Sin datos de rango"**: Prime no lo conoce. En Switch es lo normal: casi
+  ninguna cuenta se puede buscar.
 - **El badge YOU está en el jugador equivocado**: haz clic en tu tarjeta para fijarte
   manualmente (se guarda).
 - **El delta de MMR de la última partida tarda**: es normal, el MMR del juego se
