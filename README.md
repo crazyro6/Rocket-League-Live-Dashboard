@@ -44,6 +44,8 @@ No hace falta Node ni ningún servidor para usarla.
   jugado, con filtros por periodo y modo, y comparación con el periodo anterior.
 - **Una sesión** empieza con la primera partida y termina tras 2 h sin jugar (se cambia
   en Ajustes) o con el botón **Nueva**.
+- **Aviso de versión nueva**, con enlace para descargarla. No instala nada sola. También se
+  puede buscar en **Ajustes → Acerca de**.
 - **Copia de seguridad**: en **Ajustes → Sesión** se exporta todo el historial a un archivo y
   se importa en otro PC. Importar solo añade lo que falte. Actualizar la app no lo borra.
 
@@ -161,7 +163,8 @@ Windows muestrea cada ~15 ms y con ráfagas tan cortas da cifras al azar):
 | Partida a la vista, con el turbo moviéndose | 10,5 % | 1,8 % (a saltos) | 4,8 % (fluido) |
 | Memoria de vídeo | ~70 MB | 0 | 0 |
 
-Y en dos partidas 1v1 **reales** (23-12-2026, i5-14600KF, medido cada 2 s). El juego gastaba
+Y en dos partidas 1v1 **reales** (23-12-2026, i5-14600KF, medido cada 2 s), pero con
+`PacketSendRate=1`: a 30, lo normal, gasta más, y está pendiente de repetir. El juego gastaba
 mientras tanto casi dos núcleos (183 %) y 6,6 GB:
 
 | | CPU media | Memoria |

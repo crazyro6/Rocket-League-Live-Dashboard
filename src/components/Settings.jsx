@@ -7,11 +7,11 @@ import { t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
 import { exportSessions, importSessions, useSessions } from '../sessions'
+import { REPO_URL, checkForUpdate } from '../updates'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
 const SECTIONS = ['general', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
 const PRIME_URL = 'https://prime.rocketplanet.gg/access'
-const REPO_URL = 'https://github.com/crazyro6/Rocket-League-Live-Dashboard'
 
 function Row({ label, help, children }) {
   return (
@@ -97,6 +97,27 @@ function Port({ value }) {
         onChange={(e) => setDraft(e.target.value)} onBlur={() => (valid ? setSetting('statsPort', port) : setDraft(String(value)))}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </Row>
+  )
+}
+
+// Si hay una versión nueva, el aviso con la descarga sale arriba (App.jsx).
+function Updates() {
+  const [status, setStatus] = useState(null) // { kind, text }
+  const check = async () => {
+    setStatus({ kind: '', text: t('set.update.checking') })
+    try {
+      const v = await checkForUpdate()
+      setStatus({ kind: 'pos', text: v ? t('update.new', { v }) : t('set.update.latest') })
+    } catch (err) {
+      setStatus({ kind: 'neg', text: t('set.update.error', { msg: err.message }) })
+    }
+  }
+  return (
+    <div className="set-row stack">
+      <div><div className="set-label">{t('set.update')}</div><p>{t('set.update.help')}</p></div>
+      <div className="set-field"><button type="button" className="btn" onClick={check}>{t('set.update.check')}</button></div>
+      <p role="status" className={status?.kind}>{status?.text}</p>
+    </div>
   )
 }
 
@@ -211,6 +232,7 @@ export default function Settings({ settings, myPrimaryId, log, connLabel, onRese
 
         {section === 'about' && <>
           <div className="set-about"><img src="/logo.svg" alt="" width="56" height="56" /><div><div className="set-label">RL Match Pulse</div><p>{version && t('set.version', { v: version })}</p></div></div>
+          {!DEMO && <Updates />}
           <Row label={t('set.demo')} help={t('set.demo.help')}><a className="btn" href="?demo">{t('wait.demo')}</a></Row>
           <Row label={t('set.code')}><a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></Row>
           <p className="set-note">{t('set.disclaimer')}</p>

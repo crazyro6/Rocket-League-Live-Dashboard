@@ -13,6 +13,7 @@ import { t, useLang } from './i18n'
 import { useSettings, pushPrefs } from './settings'
 import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } from './session'
 import { loaded, saved } from './sessions'
+import { DOWNLOAD_URL, NEWS_URL, checkOnOpen, dismissUpdate, useUpdate } from './updates'
 import { lookupRanks, rememberMe } from './ranks'
 import { skillsProfile } from './prime'
 
@@ -61,6 +62,8 @@ function App() {
   const [trackerLimitedUntil, setTrackerLimitedUntil] = useState(0)
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
   const settings = useSettings()
+  const update = useUpdate()
+  useEffect(() => { if (!DEMO) checkOnOpen() }, [])
   useEffect(() => {
     pushPrefs()
     document.addEventListener('visibilitychange', pushPrefs)
@@ -673,6 +676,13 @@ function App() {
         </div>
       </header>
 
+      {update && (
+        <div className="notice info update" role="status">
+          <span>{t('update.new', { v: update })} <a href={NEWS_URL} target="_blank" rel="noreferrer">{t('update.news')}</a></span>
+          <a className="btn" href={DOWNLOAD_URL} target="_blank" rel="noreferrer">{t('update.download')}</a>
+          <button type="button" className="btn" onClick={dismissUpdate}>{t('update.later')}</button>
+        </div>
+      )}
       {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (
         <div className="notice warn" role="status">
