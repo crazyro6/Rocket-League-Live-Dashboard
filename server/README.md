@@ -31,7 +31,7 @@ ejemplo un tema de [ntfy](https://ntfy.sh) con un nombre difícil de adivinar:
 
 ## Instalar en la Raspberry
 
-Necesita Node 20 o posterior y git. No hay que instalar paquetes de npm.
+Necesita Node 18 o posterior y git. No hay que instalar paquetes de npm.
 
 ```bash
 sudo git clone --depth 1 -b tauri https://github.com/crazyro6/Rocket-League-Live-Dashboard /opt/rl-ranks
