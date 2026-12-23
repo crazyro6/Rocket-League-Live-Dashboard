@@ -39,6 +39,10 @@ No hace falta Node ni ningún servidor para usarla.
   racha.
 - **Feed de eventos en vivo**: goles (con asistencia y velocidad), saves, epic saves,
   demoliciones, playmaker, MVP… resaltando los tuyos.
+- **Perfil**: totales de carrera, todos los modos con rango, MMR, partidas de la temporada y
+  racha, recompensas, medias, evolución de tu MMR y últimas partidas. También de cualquier otro
+  jugador, con el buscador o desde su tarjeta. Si la app aún no sabe quién eres, te lo pregunta
+  una vez; se cambia en **Ajustes → Perfil**.
 - **Historial de sesiones**: cada sesión se guarda sola con su inicio, su fin y sus
   partidas. Gráficas de MMR partida a partida, MMR ganado o perdido por sesión y tiempo
   jugado, con filtros por periodo y modo, y comparación con el periodo anterior.
@@ -196,6 +200,7 @@ De dónde sale, por si se toca algo de esto:
   (`DefaultStatsAPI.ini`) y que estés dentro de una partida.
 - **"Se detectó un ingreso duplicado" en el juego**: el token de Prime es de tu
   cuenta principal. Usa uno de una cuenta secundaria (ver *Con tu propio token*).
+- **En el perfil no sale el nivel ni la XP**: Prime solo los da de la cuenta del token.
 - **Un jugador sale como "Sin datos de rango"**: Prime no lo conoce. En Switch es lo normal: casi
   ninguna cuenta se puede buscar.
 - **El badge YOU está en el jugador equivocado**: haz clic en tu tarjeta para fijarte

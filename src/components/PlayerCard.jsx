@@ -5,18 +5,13 @@ const PLATFORM_LABEL = { epic: 'Epic', steam: 'Steam', psn: 'PSN', playstation: 
 
 const platformOf = (primaryId) => (primaryId?.split('|')[0] || '').toLowerCase()
 
-const trackerUrl = (player) => {
-  const platform = { psn: 'psn', ps4: 'psn', ps5: 'psn', playstation: 'psn', xbox: 'xbl', xboxone: 'xbl', xbl: 'xbl' }[platformOf(player.PrimaryId)] || platformOf(player.PrimaryId)
-  return `https://rocketleague.tracker.network/rocket-league/profile/${platform}/${encodeURIComponent(player.Name || '')}`
-}
-
 const num = (v) => (typeof v === 'number' ? v : 0)
 
 // One card per player: live match stats + tracker.gg rank, merged (they used to
 // be two separate panels repeating every player).
 // profile: undefined = loading, null = not on tracker.gg, object = loaded.
 // `lang` is only there to repaint on a language change.
-function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, showCareer, limited, isBot }) {
+function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, showBoost, showCareer, limited, isBot }) {
   const team = player.TeamNum === 0 ? 'blue' : 'orange'
   const seg = profile?.segments?.find((s) => s.type === 'playlist' && s.attributes?.playlistId === playlistId)
   const tier = seg?.stats?.tier?.metadata?.name
@@ -52,9 +47,7 @@ function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, showBoost, 
           )}
           <span className="pcard-plat">{PLATFORM_LABEL[platformOf(player.PrimaryId)] || ''}</span>
           {!isBot && (
-            <a className="pcard-link" href={trackerUrl(player)} target="_blank" rel="noreferrer" aria-label={t('card.open', { name: player.Name })}>
-              {t('card.tracker')}<span aria-hidden="true"> ↗</span>
-            </a>
+            <button type="button" className="pcard-link" aria-label={t('card.openProfile', { name: player.Name })} onClick={() => onProfile(isMe ? null : { primaryId: player.PrimaryId, name: player.Name })}>{t('nav.profile')}</button>
           )}
         </div>
         <div className={`pcard-rankline ${profile === undefined || profile === null || isBot ? 'muted' : ''}`}>

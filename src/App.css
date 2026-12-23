@@ -71,6 +71,7 @@
 @media (hover: hover) { .pcard:not(.me) .me-btn { opacity: 0; } .pcard:not(.me):hover .me-btn, .pcard .me-btn:focus-visible { opacity: 1; } }
 .pcard-plat { font-size: 11px; color: var(--muted); }
 .pcard-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; cursor: pointer; }
 .pcard-link:hover { color: var(--text); }
 .pcard-rankline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 1px; }
 .pcard-rankline.muted { color: var(--muted); font-size: 13px; }
@@ -145,6 +146,9 @@
 @media (max-width: 720px) {
   .app { padding: 12px; }
   .topbar { grid-template-columns: 1fr auto; }
+  .topbar-right { display: contents; }
+  .topbar nav { grid-column: 1 / -1; order: 2; }
+  .topbar nav .tab { flex: 1; padding: 0 8px; }
   .tabs-slot { grid-column: 1 / -1; order: 3; }
   
   .scoreboard { padding: 12px 14px; }
@@ -214,6 +218,7 @@ label.set-row { cursor: pointer; }
 .set-field { display: flex; gap: 8px; }
 .set-field input, .set-port { min-width: 0; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
 .set-field input { flex: 1; }
+.set-field select { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
 .set-port { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
 .set-port[aria-invalid='true'] { border-color: var(--neg); }
 .set-body pre { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font: 12px/1.6 Consolas, monospace; color: var(--muted); white-space: pre-wrap; user-select: text; }
@@ -233,20 +238,26 @@ label.set-row { cursor: pointer; }
 .history-page { display: grid; gap: 14px; max-width: 1080px; margin: 0 auto; --time: #0fa292; }
 .hfilters { display: flex; flex-wrap: wrap; gap: 10px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
-.profile .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.profile { grid-template-columns: minmax(0, 1fr); }
+.profile .tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .phead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .phead h2 { margin: 0; font-size: 22px; font-weight: 650; overflow-wrap: anywhere; }
-.phead .pat { margin-left: auto; font-size: 13px; }
 .phead .btn, .waiting .btn { margin-left: 0; font-size: 13px; padding: 6px 14px; }
 .waiting form { max-width: 460px; margin: 16px auto 0; }
 .pscroll { overflow-x: auto; }
 .pmodes { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .pmodes th, .pmodes td { padding: 7px 12px 7px 0; text-align: left; border-top: 1px solid var(--border); white-space: nowrap; }
 .pmodes thead th { border: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
-.pmodes tbody th { display: flex; align-items: center; gap: 12px; font-weight: 600; }
-.pmodes img { object-fit: contain; }
+.pmodes tbody th { font-weight: 600; }
+.pmodes img { object-fit: contain; vertical-align: middle; margin-right: 12px; }
+.pmodes .pill { display: inline-grid; margin-right: 8px; }
 .pmodes .num { text-align: right; padding-right: 28px; }
-.pcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.pcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; align-items: start; }
+a.btn { text-decoration: none; }
+.phead h3 { margin: 0; }
+.pat { margin-left: auto !important; }
+.pshares { display: flex; gap: 2px; height: 10px; margin-top: 14px; }
+.pshares i { border-radius: 2px; }
 .pavg { margin: 8px 0 0; font-size: 14px; }
 .pavg div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
 .pavg dt { color: var(--muted); }

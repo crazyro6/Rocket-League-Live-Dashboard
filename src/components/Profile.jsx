@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { t, getLang } from '../i18n'
-import { choosePlayer, currentPlayer, loadProfile, useChosenPlayer } from '../profile'
+import { mmrPoints } from '../history'
+import { useSessions } from '../sessions'
+import ProfileMine from './ProfileMine'
+import { choosePlayer, currentPlayer, loadProfile, playerKey, useChosenPlayer } from '../profile'
 
 const PLATFORMS = [['Epic', 'Epic'], ['Steam', 'Steam'], ['PS4', 'PlayStation'], ['XboxOne', 'Xbox']]
 // En el orden en que se enseñan. Lo que no esté aquí (modos retirados) no sale.
@@ -8,62 +11,80 @@ const MODES = [[10, '1v1'], [11, '2v2'], [13, '3v3'], [61, '4v4'], [27, 'Hoops']
 const REWARDS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion', 'Grand Champion', 'Supersonic Legend']
 const REWARD_WINS = 10
 
-const number = (n, digits = 0) => (n == null ? '—' : n.toLocaleString(getLang(), { minimumFractionDigits: digits, maximumFractionDigits: digits }))
+const number = (n, digits = 0) => (n == null ? '—' : n.toLocaleString(getLang(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always' }))
 const ratio = (a, b, digits = 2) => number(a != null && b ? a / b : null, digits)
 const percent = (a, b) => (a != null && b ? `${ratio(a * 100, b, 1)}%` : '—')
 
-// El formulario de «quién eres»: la primera vez en la pestaña y, después, en Ajustes.
-export function PlayerForm({ onDone }) {
-  const chosen = useChosenPlayer()
-  const [platform, setPlatform] = useState(chosen?.platform || 'Epic')
-  const [name, setName] = useState(chosen?.name || '')
+function PlayerFields({ initial, label, action, onSubmit, children }) {
+  const [platform, setPlatform] = useState(initial?.platform || 'Epic')
+  const [name, setName] = useState(initial?.name || '')
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit(platform, name.trim()) }}>
+      <div className="set-field">
+        <select aria-label={t('prof.platform')} value={platform} onChange={(e) => setPlatform(e.target.value)}>
+          {PLATFORMS.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+        </select>
+        <input type="text" aria-label={label} placeholder={label} autoComplete="off" spellCheck={false} maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn" disabled={!name.trim()}>{action}</button>
+      </div>
+      {children}
+    </form>
+  )
+}
+
+// «Quién eres»: la primera vez en la pestaña y, después, en Ajustes.
+export function PlayerForm() {
   const [status, setStatus] = useState(null) // { kind, text }
-  const save = async (e) => {
-    e.preventDefault()
+  const save = async (platform, name) => {
     setStatus({ kind: '', text: t('prof.searching') })
     try {
-      await choosePlayer(platform, name.trim())
+      await choosePlayer(platform, name)
       setStatus({ kind: 'pos', text: t('prof.found') })
-      onDone?.()
     } catch (err) {
       setStatus({ kind: 'neg', text: t(err.status === 404 ? 'prof.notFound' : 'prof.error') })
     }
   }
   return (
-    <form onSubmit={save}>
-      <div className="set-field">
-        <select aria-label={t('prof.platform')} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-          {PLATFORMS.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-        </select>
-        <input type="text" aria-label={t('prof.name')} placeholder={t('prof.name')} autoComplete="off" spellCheck={false} maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="btn" disabled={!name.trim()}>{t('prof.save')}</button>
-      </div>
+    <PlayerFields initial={useChosenPlayer()} label={t('prof.name')} action={t('prof.save')} onSubmit={save}>
       <p role="status" className={status?.kind}>{status?.text}</p>
-    </form>
+    </PlayerFields>
   )
+}
+
+// Goles, asistencias y paradas, de todo lo que haces por el equipo.
+function Shares({ parts }) {
+  const total = parts.reduce((n, p) => n + p.value, 0)
+  if (!total) return null
+  return <>
+    <div className="pshares" aria-hidden="true">{parts.map((p) => <i key={p.name} style={{ flexGrow: p.value, background: p.color }} />)}</div>
+    <div className="legend">{parts.map((p) => <span key={p.name}><i style={{ background: p.color }} />{p.name} {percent(p.value, total)}</span>)}</div>
+  </>
 }
 
 function Tile({ name, value }) {
   return <div className="tile"><span>{name}</span><b>{value}</b></div>
 }
 
-function Mode({ mode: m, label }) {
+function Mode({ mode: m, label, best }) {
   const streak = m.streak > 1 ? t('prof.winStreak', { n: m.streak }) : m.streak < -1 ? t('prof.lossStreak', { n: -m.streak }) : '—'
   return (
     <tr>
       <th scope="row"><img src={`${import.meta.env.BASE_URL}ranks/${m.tier}.png`} alt="" width="36" height="36" />{label}</th>
       <td>{m.tier ? m.rank : t('card.unranked')}{m.division && <span className="muted"> {t('prof.division', { n: m.division })}</span>}</td>
-      <td className="num"><b>{number(m.mmr)}</b></td>
+      <td className="num"><b>{m.mmr}</b></td>
+      {best && <td className="num">{best[m.playlist] ? Math.max(best[m.playlist], m.mmr) : '—'}</td>}
       <td className="num">{m.matches || '—'}</td>
       <td className={m.streak > 1 ? 'pos' : m.streak < -1 ? 'neg' : 'muted'}>{streak}</td>
     </tr>
   )
 }
 
-export default function Profile({ onChangePlayer }) {
+// viewed: otro jugador, { primaryId, name } desde su tarjeta o { platform, name } desde el buscador.
+function Profile({ viewed, onView, onChangePlayer, onOpenHistory }) {
   useChosenPlayer() // repinta si se cambia
-  const player = currentPlayer()
-  const id = player?.primaryId
+  const { sessions } = useSessions()
+  const player = viewed || currentPlayer()
+  const id = player && playerKey(player)
   const [result, setResult] = useState(null) // { id, at, data } | { id, error }
   const [busy, setBusy] = useState(false)
 
@@ -74,8 +95,9 @@ export default function Profile({ onChangePlayer }) {
   useEffect(() => {
     if (!id) return
     let alive = true
-    loadProfile(currentPlayer()).then((r) => ({ id, ...r }), (err) => ({ id, error: err })).then((r) => alive && setResult(r))
+    loadProfile(viewed || currentPlayer()).then((r) => ({ id, ...r }), (err) => ({ id, error: err })).then((r) => alive && setResult(r))
     return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- id ya dice de quién es
   }, [id])
   // Si falla al actualizar, se queda lo que había y se avisa.
   const refresh = () => load(true).then((r) => setResult((old) => (r.error && old?.data ? { ...old, error: r.error } : r)))
@@ -90,6 +112,10 @@ export default function Profile({ onChangePlayer }) {
     )
   }
 
+  const search = <PlayerFields key={id} label={t('prof.search')} action={t('prof.searchDo')} onSubmit={(platform, name) => onView({ platform, name })} />
+  const back = viewed
+    ? <button type="button" className="btn" onClick={() => onView(null)}>{t('prof.mine')}</button>
+    : <button type="button" className="btn" onClick={onChangePlayer}>{t('prof.change')}</button>
   const { data: p, error, at } = result?.id === id ? result : {}
   const errorText = error && t(error.status === 404 ? 'prof.notFound' : 'prof.error')
   if (!p) {
@@ -97,22 +123,27 @@ export default function Profile({ onChangePlayer }) {
       <main className="waiting">
         <div className="waiting-title">{player.name}</div>
         <p className="muted" role="status">{errorText || t('prof.loading')}</p>
-        {error && <div className="set-field"><button type="button" className="btn" disabled={busy} onClick={refresh}>{t('prof.retry')}</button><button type="button" className="btn" onClick={onChangePlayer}>{t('prof.change')}</button></div>}
+        {error && <div className="set-field"><button type="button" className="btn" disabled={busy} onClick={refresh}>{t('prof.retry')}</button>{back}</div>}
+        {error && search}
       </main>
     )
   }
 
   const { Wins, Goals, Assists, Saves, Shots, MVPs } = p.stats
   const modes = MODES.map(([mode, label]) => ({ label: label || t('prof.casual'), mode: p.modes.find((m) => m.playlist === mode) })).filter((m) => m.mode)
+  // Tu máximo desde que usas la app: el juego no lo dice.
+  const best = viewed ? null : mmrPoints(sessions).reduce((o, q) => ({ ...o, [q.playlistId]: Math.max(o[q.playlistId] || 0, q.mmr) }), {})
   const next = REWARDS[p.reward.level]
   return (
     <main className="history-page profile">
+      {search}
       <div className="phead">
         <h2 translate="no">{p.club && <span className="muted">[{p.club.tag}] </span>}{p.name}</h2>
         {p.club && <span className="muted">{t('prof.club')} <span translate="no">{p.club.name}</span></span>}
         <span className="muted pat">{t('prof.at', { time: new Date(at).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) })}</span>
         <button type="button" className="btn" disabled={busy} onClick={refresh}>{t(busy ? 'prof.loading' : 'prof.refresh')}</button>
-        <button type="button" className="btn" onClick={onChangePlayer}>{t('prof.change')}</button>
+        {back}
+        <a className="btn" href={`https://rocketleague.tracker.network/rocket-league/profile/epic/${encodeURIComponent(p.name)}`} target="_blank" rel="noreferrer" aria-label={t('card.open', { name: p.name })}>{t('card.tracker')}<span aria-hidden="true"> ↗</span></a>
       </div>
       {error && <div className="notice warn" role="status">{errorText}</div>}
 
@@ -126,20 +157,23 @@ export default function Profile({ onChangePlayer }) {
       </div>
 
       <section className="hcard">
-        <h3>{t('prof.modes')}</h3>
-        <p>{t('prof.modesHelp')}</p>
+        <h3>{t(viewed ? 'prof.modesOther' : 'prof.modes')}</h3>
+        <p>{t('prof.modesHelp')} {best && t('prof.bestHelp')}</p>
         <div className="pscroll">
           <table className="pmodes">
-            <thead><tr><th scope="col">{t('prof.mode')}</th><th scope="col">{t('prof.rank')}</th><th scope="col" className="num">MMR</th><th scope="col" className="num">{t('prof.matches')}</th><th scope="col">{t('prof.streak')}</th></tr></thead>
-            <tbody>{modes.map((m) => <Mode key={m.mode.playlist} {...m} />)}</tbody>
+            <thead><tr><th scope="col">{t('prof.mode')}</th><th scope="col">{t('prof.rank')}</th><th scope="col" className="num">MMR</th>{best && <th scope="col" className="num">{t('prof.best')}</th>}<th scope="col" className="num">{t('prof.matches')}</th><th scope="col">{t('prof.streak')}</th></tr></thead>
+            <tbody>{modes.map((m) => <Mode key={m.mode.playlist} best={best} {...m} />)}</tbody>
           </table>
         </div>
       </section>
 
+      {!viewed && <ProfileMine sessions={sessions} onOpenHistory={onOpenHistory} />}
+
       <div className="pcols">
         <section className="hcard">
-          <h3>{t('prof.averages')}</h3>
+          <h3>{t(viewed ? 'prof.averagesOther' : 'prof.averages')}</h3>
           <p>{t('prof.averagesHelp')}</p>
+          <Shares parts={[{ name: t('prof.goals'), value: Goals || 0, color: '#c98500' }, { name: t('prof.assists'), value: Assists || 0, color: '#9085e9' }, { name: t('prof.saves'), value: Saves || 0, color: '#0fa292' }]} />
           <dl className="pavg">
             <div><dt>{t('prof.accuracy')}</dt><dd>{percent(Goals, Shots)}</dd></div>
             <div><dt>{t('prof.mvpRate')}</dt><dd>{percent(MVPs, Wins)}</dd></div>
@@ -151,7 +185,7 @@ export default function Profile({ onChangePlayer }) {
         </section>
         <section className="hcard">
           <h3>{t('prof.rewards')}</h3>
-          <p>{p.reward.level ? t('prof.rewardNow', { level: REWARDS[p.reward.level - 1] }) : t('prof.rewardNone')}</p>
+          <p>{p.reward.level ? t(viewed ? 'prof.rewardNowOther' : 'prof.rewardNow', { level: REWARDS[p.reward.level - 1] }) : t('prof.rewardNone')}</p>
           {next && <>
             <div className="pbar" aria-hidden="true"><i style={{ width: `${Math.min(100, (p.reward.wins / REWARD_WINS) * 100)}%` }} /></div>
             <p className="muted">{t('prof.rewardNext', { n: Math.min(p.reward.wins, REWARD_WINS), total: REWARD_WINS, level: next })}</p>
@@ -161,3 +195,6 @@ export default function Profile({ onChangePlayer }) {
     </main>
   )
 }
+
+// En una partida, App se repinta varias veces por segundo; esto no.
+export default memo(Profile)

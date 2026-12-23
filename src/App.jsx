@@ -49,7 +49,10 @@ const BOOST_MOTION = { smooth: 'transform 100ms steps(3)', balanced: 'transform 
 function App() {
   const [view, setView] = useState('match') // match | profile | history | settings
   const [settingsSection, setSettingsSection] = useState('general')
-  const show = (v, section = 'general') => { setSettingsSection(section); setView(v) }
+  const [viewed, setViewed] = useState(null) // otro jugador, en la pestaña Perfil
+  const show = (v, section = 'general') => { setSettingsSection(section); setViewed(null); setView(v) }
+  const [changePlayer] = useState(() => () => show('settings', 'profile'))
+  const [openProfile] = useState(() => (who) => { setViewed(who); setView('profile') }) // stable, for memo
   const [matchData, setMatchData] = useState(null)
   const [connected, setConnected] = useState(false)
   const [debugInfo, setDebugInfo] = useState([])
@@ -633,6 +636,7 @@ function App() {
             playlistId={selectedPlaylistId}
             isMe={!!p.PrimaryId && p.PrimaryId === myPrimaryId}
             onSelectMe={handleSelectMe}
+            onProfile={openProfile}
             showBoost={settings.showBoost && boostTeam != null && p.TeamNum === boostTeam}
             showCareer={settings.showCareer}
             limited={limited}
@@ -698,7 +702,7 @@ function App() {
       {view === 'settings' ? (
         <Settings initialSection={settingsSection} settings={settings} myPrimaryId={myPrimaryId} log={debugInfo} connLabel={connLabel} onReset={() => { resetSession(); setEventFeed([]) }} onForgetMe={forgetMe} onClose={() => setView('match')} />
       ) : view === 'profile' ? (
-        <Profile onChangePlayer={() => show('settings', 'profile')} />
+        <Profile viewed={viewed} onView={setViewed} onChangePlayer={changePlayer} onOpenHistory={openHistory} />
       ) : view === 'history' ? (
         <History />
       ) : matchData ? (

@@ -14,6 +14,9 @@ const subs = new Set()
 const notify = () => subs.forEach((f) => f())
 export const useChosenPlayer = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, () => chosen)
 
+// Un jugador puede venir solo con su nombre, desde el buscador.
+export const playerKey = (p) => p.primaryId || `${p.platform}|${p.name.toLowerCase()}`
+
 const DEMO_PLAYER = { primaryId: 'demo', name: 'RocketFan' }
 export const currentPlayer = () => (DEMO ? DEMO_PLAYER : chosen || getMe())
 
@@ -33,8 +36,8 @@ export async function choosePlayer(platform, name) {
 
 // -> { at, data } del jugador, de hace menos de 5 min; force para pedirlo otra vez.
 export async function loadProfile(player, force) {
-  if (DEMO) return { at: Date.now(), data: demoFullProfile() }
-  if (!force && loaded?.id === player.primaryId && Date.now() - loaded.at < FRESH_MS) return loaded
-  loaded = { id: player.primaryId, at: Date.now(), data: await lookupProfile(player, force) }
+  if (DEMO) return { at: Date.now(), data: demoFullProfile(player.name) }
+  if (!force && loaded?.id === playerKey(player) && Date.now() - loaded.at < FRESH_MS) return loaded
+  loaded = { id: playerKey(player), at: Date.now(), data: await lookupProfile(player, force) }
   return loaded
 }
