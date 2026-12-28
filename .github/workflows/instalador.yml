@@ -1,0 +1,65 @@
+# Compila el instalador de Windows. En cada PR lo deja como descarga de la ejecución; a mano
+# desde main (Actions > Instalador > Run workflow) crea además la release en borrador.
+name: Instalador
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # Antes que los tests de Rust: Tauri necesita la carpeta dist.
+      - run: npm run app
+      - run: cargo test --release --lib
+        working-directory: src-tauri
+      - name: Comprobar que abre
+        shell: pwsh
+        run: |
+          $app = Start-Process src-tauri/target/release/rl-match-pulse.exe -PassThru
+          Start-Sleep 10
+          if ($app.HasExited) { throw "La app se ha cerrado sola (código $($app.ExitCode))" }
+          Stop-Process $app
+      - name: Preparar el instalador
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $setup = @(Get-Item "src-tauri/target/release/bundle/nsis/*_${version}_*-setup.exe")
+          if ($setup.Count -ne 1) { throw "Se esperaba un instalador de la $version y hay $($setup.Count)" }
+          Copy-Item $setup[0] RL-Match-Pulse-setup.exe
+          Get-FileHash RL-Match-Pulse-setup.exe | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: RL-Match-Pulse-setup.exe
+          if-no-files-found: error
+
+  borrador:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: instalador
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          gh release create "v$version" RL-Match-Pulse-setup.exe --draft --target "$GITHUB_SHA" \
+            --title "RL Match Pulse $version" --notes "Novedades por escribir."
