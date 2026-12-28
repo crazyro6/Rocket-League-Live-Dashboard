@@ -7,6 +7,11 @@ const platformOf = (primaryId) => (primaryId?.split('|')[0] || '').toLowerCase()
 
 const num = (v) => (typeof v === 'number' ? v : 0)
 
+// Read in a split second, mid-game: zeros are dimmed so that what counts stands out.
+const Stat = ({ value, label }) => (
+  <div className={value ? 'pstat' : 'pstat zero'}><b>{value}</b><span>{label}</span></div>
+)
+
 // One card per player: live match stats + tracker.gg rank, merged (they used to
 // be two separate panels repeating every player).
 // profile: undefined = loading, null = not on tracker.gg, object = loaded.
@@ -69,11 +74,11 @@ function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, 
         )}
       </div>
       <div className="pcard-stats">
-        <div className="pstat score"><b>{num(player.Score)}</b><span>{t('card.score')}</span></div>
-        <div className="pstat"><b>{num(player.Goals)}</b><span>{t('stat.goals')}</span></div>
-        <div className="pstat"><b>{num(player.Assists)}</b><span>{t('stat.assists')}</span></div>
-        <div className="pstat"><b>{num(player.Saves)}</b><span>{t('stat.saves')}</span></div>
-        <div className="pstat"><b>{num(player.Shots)}</b><span>{t('card.shotsLabel')}</span></div>
+        <Stat value={num(player.Score)} label={t('card.score')} />
+        <Stat value={num(player.Goals)} label={t('stat.goals')} />
+        <Stat value={num(player.Assists)} label={t('stat.assists')} />
+        <Stat value={num(player.Saves)} label={t('stat.saves')} />
+        <Stat value={num(player.Shots)} label={t('card.shotsLabel')} />
       </div>
     </article>
   )

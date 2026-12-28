@@ -43,8 +43,9 @@ const ME_LAST = 'rl-last-me'         // last automatic detection
 
 // The bars glide from one reading to the next in ~30 steps a second. A continuous
 // transition looks the same and costs three times as much: it redraws at the
-// monitor's rate. The last one, one reading per second, just jumps.
-const BOOST_MOTION = { smooth: 'transform 100ms steps(3)', balanced: 'transform 250ms steps(8)', saver: 'none' }
+// monitor's rate. The glide is short because all of it is delay on top of the reading's.
+// The last one, one reading per second, just jumps.
+const BOOST_MOTION = { smooth: 'transform 100ms steps(3)', balanced: 'transform 100ms steps(3)', saver: 'none' }
 
 function App() {
   const [view, setView] = useState('match') // match | profile | history | settings
