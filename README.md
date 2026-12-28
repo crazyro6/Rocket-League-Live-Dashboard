@@ -156,7 +156,8 @@ grabado en la bandeja en `pending.json` hasta que se abre la ventana.
 3. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
    versión al compilarse.
 
-La primera versión, una web local con Node, está en la rama `web`.
+La primera versión, una web local con Node, está en el historial, en el commit
+[`f7c6749`](https://github.com/crazyro6/Rocket-League-Live-Dashboard/tree/f7c674964c6ad2619b260286af34e793e2df0112).
 
 ## Aviso legal
 
