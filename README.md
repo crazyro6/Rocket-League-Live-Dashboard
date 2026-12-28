@@ -161,6 +161,10 @@ grabado en la bandeja en `pending.json` hasta que se abre la ventana.
 La primera versión, una web local con Node, está en el historial, en el commit
 [`f7c6749`](https://github.com/crazyro6/Rocket-League-Live-Dashboard/tree/f7c674964c6ad2619b260286af34e793e2df0112).
 
+## Apoyar el proyecto
+
+La app es gratis. Si te gusta, puedes [invitarme a un café en Ko-fi](https://ko-fi.com/roypara).
+
 ## Aviso legal
 
 App no oficial, sin relación con Psyonix ni Epic Games.

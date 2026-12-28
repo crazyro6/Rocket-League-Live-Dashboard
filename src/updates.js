@@ -3,6 +3,7 @@ import { getVersion } from '@tauri-apps/api/app'
 
 // Avisa de que hay una versión nueva en GitHub. Nunca descarga ni instala nada sola.
 export const REPO_URL = 'https://github.com/crazyro6/Rocket-League-Live-Dashboard'
+export const KOFI_URL = 'https://ko-fi.com/roypara'
 export const DOWNLOAD_URL = `${REPO_URL}/releases/latest/download/RL-Match-Pulse-setup.exe`
 export const NEWS_URL = `${REPO_URL}/releases/latest`
 const API_URL = 'https://api.github.com/repos/crazyro6/Rocket-League-Live-Dashboard/releases/latest'
