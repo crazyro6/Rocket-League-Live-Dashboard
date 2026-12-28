@@ -7,7 +7,7 @@ import { t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
 import { exportBackup, importBackup, useSessions } from '../sessions'
-import { REPO_URL, checkForUpdate } from '../updates'
+import { KOFI_URL, REPO_URL, checkForUpdate } from '../updates'
 import { addFavorites, forgetPlayer, useChosenPlayer, useFavorites } from '../profile'
 import { PlayerForm } from './Profile'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
@@ -253,6 +253,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           {!DEMO && <Updates />}
           <Row label={t('set.demo')} help={t('set.demo.help')}><a className="btn" href="?demo">{t('wait.demo')}</a></Row>
           <Row label={t('set.code')}><a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></Row>
+          <Row label={t('set.kofi')} help={t('set.kofi.help')}><a className="btn" href={KOFI_URL} target="_blank" rel="noreferrer">Ko-fi</a></Row>
           <p className="set-note">{t('set.disclaimer')}</p>
         </>}
       </section>
