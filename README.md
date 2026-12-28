@@ -7,7 +7,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 [Web y demo](https://roypara.com/pulse/) · [English](https://roypara.com/en/pulse/) ·
 [Novedades](https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases)
 
-![Una partida 2v2 en directo](docs/capturas/partida.png)
+![Una partida 2v2 en directo](.github/capturas/partida.png)
 
 ## Qué hace
 
@@ -36,7 +36,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 
 | Perfil | Historial |
 |---|---|
-| ![Pestaña Perfil](docs/capturas/perfil.png) | ![Pestaña Historial](docs/capturas/historial.png) |
+| ![Pestaña Perfil](.github/capturas/perfil.png) | ![Pestaña Historial](.github/capturas/historial.png) |
 
 ## Instalar
 
@@ -135,7 +135,7 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
   - `prime.js` habla con Prime, y `ranks.js` decide a quién preguntar.
   - `profile.js` y `updates.js`: la pestaña Perfil y el aviso de versión nueva.
 - **`server/`**: el servidor de rangos. Usa el mismo `prime.js`.
-- **`design/logo/`**: `python design/logo/build.py` genera el logo.
+- **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
 
 Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y lo
 grabado en la bandeja en `pending.json` hasta que se abre la ventana.
