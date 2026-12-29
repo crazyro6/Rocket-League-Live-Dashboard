@@ -1,0 +1,30 @@
+# TEMPORAL: actualiza de verdad de una versión a otra, con una clave de usar y tirar.
+name: Prueba actualizar
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm i --no-save playwright-core
+      - shell: bash
+        env: { TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+        run: |
+          npx tauri signer generate --ci -p '' -w k.key > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat k.key)"
+          node .github/prueba.mjs config
+          npm run app -- --config nueva.json
+          cp src-tauri/target/release/bundle/nsis/*_99.0.0_*-setup.exe nueva.exe
+          cp src-tauri/target/release/bundle/nsis/*_99.0.0_*-setup.exe.sig nueva.sig
+          npm run app -- --config vieja.json
+          cp src-tauri/target/release/bundle/nsis/*_0.6.0_*-setup.exe vieja.exe
+      - shell: pwsh
+        run: node .github/prueba.mjs probar
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: prueba, path: '*.png' }
