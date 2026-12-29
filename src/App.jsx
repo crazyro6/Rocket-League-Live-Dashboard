@@ -14,7 +14,8 @@ import { t, useLang } from './i18n'
 import { useSettings, pushPrefs } from './settings'
 import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } from './session'
 import { loaded, saved } from './sessions'
-import { DOWNLOAD_URL, NEWS_URL, checkOnOpen, dismissUpdate, useUpdate } from './updates'
+import { checkOnOpen, useUpdate } from './updates'
+import UpdateNotice from './components/UpdateNotice'
 import { lookupRanks, rememberMe } from './ranks'
 import { skillsProfile } from './prime'
 import { isBotId } from './match'
@@ -58,6 +59,7 @@ function App() {
   const [openProfile] = useState(() => (who) => { setViewed(who); setView('profile') }) // stable, for memo
   const [matchData, setMatchData] = useState(null)
   const [connected, setConnected] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [debugInfo, setDebugInfo] = useState([])
   const [trackerProfiles, setTrackerProfiles] = useState({})
   // Coarse clock so "pending MMR" expiry and the rate-limit notice refresh.
@@ -593,7 +595,9 @@ function App() {
         }
       }
       // Once decided, the game shows its own menu, right where the small overlay sits.
-      feedOverlay({ match: inMatch && !matchOutcomeRecorded ? latestStateData : null })
+      const live = inMatch && !matchOutcomeRecorded
+      setPlaying(live)
+      feedOverlay({ match: live ? latestStateData : null })
       paint()
       lookupNext()
     }
@@ -700,13 +704,7 @@ function App() {
         </div>
       </header>
 
-      {update && (
-        <div className="notice info update" role="status">
-          <span>{t('update.new', { v: update })} <a href={NEWS_URL} target="_blank" rel="noreferrer">{t('update.news')}</a></span>
-          <a className="btn" href={DOWNLOAD_URL} target="_blank" rel="noreferrer">{t('update.download')}</a>
-          <button type="button" className="btn" onClick={dismissUpdate}>{t('update.later')}</button>
-        </div>
-      )}
+      {update && <UpdateNotice key={update} version={update} playing={playing} />}
       {primeError && <div className="notice warn" role="status">{t('notice.prime', { msg: primeError })}</div>}
       {limited && (
         <div className="notice warn" role="status">
