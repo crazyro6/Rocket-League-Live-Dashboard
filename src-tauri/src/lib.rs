@@ -1,14 +1,14 @@
-// Lo que el navegador no puede: grabar la partida (recorder.rs), el curl del sistema
-// para tracker.gg, guardar las sesiones en disco y vivir en la bandeja del sistema.
+// Lo que el navegador no puede: grabar la partida (recorder.rs), pedir los rangos
+// (ranks.rs), guardar las sesiones en disco y vivir en la bandeja del sistema.
 mod overlay;
+mod ranks;
 mod recorder;
 
 use overlay::Overlay;
+use ranks::{MmrSource, Ranks};
 use recorder::{Message, Recorder, now_ms};
 use serde::Deserialize;
-use std::io::Write;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -34,14 +34,6 @@ struct AppState {
 struct TrayMenu {
   open: MenuItem<Wry>,
   quit: MenuItem<Wry>,
-}
-
-// De dónde sale tu MMR, para mirarlo tras cada partida cuando no hay ventana.
-#[derive(Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum MmrSource {
-  Prime { token: String, player_id: String },
-  Server { url: String },
 }
 
 // Lo que Rust necesita de los ajustes; el resto vive en src/settings.js.
@@ -178,72 +170,12 @@ async fn update_install(app: AppHandle, on_progress: Channel<u64>) -> Result<(),
   update.download_and_install(progress, || {}).await.map_err(|e| e.to_string())
 }
 
-// --- curl ---
-const TRACKER_API: &str = "https://api.tracker.gg/api/v2/rocket-league/standard/profile/";
-
-// Devuelve el cuerpo seguido de "\n__HTTP_STATUS__:200". `config` va por la entrada
-// estándar, para que un token no se vea en la lista de procesos.
-fn curl(args: &[&str], config: &str) -> Result<String, String> {
-  let mut cmd = std::process::Command::new("curl");
-  cmd.args(["-s", "-S", "--compressed", "--max-time", "30", "-w", "\n__HTTP_STATUS__:%{http_code}", "-K", "-"]).args(args);
-  cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-  #[cfg(windows)]
-  std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
-  let mut child = cmd.spawn().map_err(|e| format!("curl failed to start: {e}"))?;
-  if let Some(mut stdin) = child.stdin.take() {
-    let _ = stdin.write_all(config.as_bytes());
-  }
-  let out = child.wait_with_output().map_err(|e| e.to_string())?;
-  if !out.status.success() {
-    return Err(format!("curl exited {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
-  }
-  Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-// curl del sistema a propósito: Cloudflare bloquea otros clientes por su huella TLS.
-// Solo acepta la API de perfiles de tracker.gg, para que la web no pueda lanzar otra cosa.
-fn tracker_get(url: &str) -> Result<String, String> {
-  const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-  if !url.starts_with(TRACKER_API) {
-    return Err("URL not allowed".into());
-  }
-  curl(&["-A", UA, "-H", "Accept: application/json, text/plain, */*", "-H", "Accept-Language: en-US,en;q=0.9",
-    "-H", "Origin: https://rocketleague.tracker.network", "-H", "Referer: https://rocketleague.tracker.network/", url], "")
-}
-
-#[tauri::command]
-async fn tracker_fetch(url: String) -> Result<String, String> {
-  tauri::async_runtime::spawn_blocking(move || tracker_get(&url)).await.map_err(|e| e.to_string())?
-}
-
 // --- MMR sin ventana ---
-const RANK_SERVER: &str = "https://roypara.com/api/rank?";
-
-fn fetch_mmr(source: &MmrSource) -> Option<String> {
-  let (key, path, out) = match source {
-    MmrSource::Prime { token, player_id } => {
-      if token.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
-        return None;
-      }
-      let body = serde_json::json!({ "PlayerID": player_id }).to_string();
-      let args = ["-X", "QUERY", "-H", "Content-Type: application/json", "-d", &body, "https://prime.rocketplanet.gg/Skills/GetPlayerSkill"];
-      ("prime", "/Result/Skills", curl(&args, &format!("header = \"Authorization: Bearer {token}\"\n")).ok()?)
-    }
-    MmrSource::Server { url } if url.starts_with(RANK_SERVER) => ("server", "/segments", curl(&[url], "").ok()?),
-    MmrSource::Server { .. } => return None,
-  };
-  mmr_message(key, path, &out)
-}
-
-// {"Event":"Mmr","Data":{"prime":[Skills]}} o {"server":[segmentos]}, solo con lo que cambia
-// de verdad. Se escribe a mano: el grabador espera "Event" delante y json! ordena las claves.
-fn mmr_message(key: &str, path: &str, out: &str) -> Option<String> {
-  let mut json: serde_json::Value = serde_json::from_str(out.strip_suffix("\n__HTTP_STATUS__:200")?).ok()?;
-  let mut list = json.pointer_mut(path)?.take();
-  if key == "server" {
-    list.as_array_mut()?.retain(|s| s["type"] == "playlist");
-  }
-  Some(format!(r#"{{"Event":"Mmr","Data":{{"{key}":{list}}}}}"#))
+// {"Event":"Mmr","Data":{"server":[rangos]}}. Se escribe a mano: el grabador espera "Event"
+// delante y json! ordena las claves.
+fn mmr_message(ranks: &[serde_json::Value]) -> Option<String> {
+  let list = serde_json::to_string(ranks).ok()?;
+  Some(format!(r#"{{"Event":"Mmr","Data":{{"server":{list}}}}}"#))
 }
 
 #[cfg(test)]
@@ -251,16 +183,10 @@ mod tests {
   use super::*;
 
   #[test]
-  fn mmr_replies_become_messages_the_recorder_keeps() {
-    let prime = "{\"Result\":{\"Skills\":[{\"Playlist\":11,\"MMR\":50.5}]}}\n__HTTP_STATUS__:200";
-    let msg = mmr_message("prime", "/Result/Skills", prime).unwrap();
+  fn ranks_become_messages_the_recorder_keeps() {
+    let msg = mmr_message(&[serde_json::json!({ "type": "playlist" })]).unwrap();
     assert_eq!(recorder::event_name(&msg), Some("Mmr"));
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&msg).unwrap()["Data"]["prime"][0]["MMR"], 50.5);
-    let server = "{\"segments\":[{\"type\":\"overview\"},{\"type\":\"playlist\"}]}\n__HTTP_STATUS__:200";
-    assert!(mmr_message("server", "/segments", server).unwrap().ends_with(r#"{"server":[{"type":"playlist"}]}}"#));
-    assert_eq!(mmr_message("server", "/segments", "{\"error\":\"unavailable\"}\n__HTTP_STATUS__:503"), None);
-    assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:401"), None);
-    assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:200"), None);
+    assert_eq!(msg, r#"{"Event":"Mmr","Data":{"server":[{"type":"playlist"}]}}"#);
   }
 }
 
@@ -281,7 +207,8 @@ fn watch_mmr(app: &AppHandle) {
     }
     let Some(source) = app.state::<AppState>().mmr_source.lock().unwrap().clone() else { continue };
     last_poll = now;
-    match fetch_mmr(&source) {
+    let mine = tauri::async_runtime::block_on(app.state::<Ranks>().mine(source));
+    match mine.ok().and_then(|ranks| mmr_message(&ranks)) {
       Some(mmr) if mmr != last_mmr => {
         recorder.push(mmr.clone());
         last_mmr = mmr;
@@ -391,13 +318,13 @@ pub fn run() {
     // Primero: si ya está en la bandeja, abrirla otra vez solo enseña la ventana.
     .plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app, true)))
     .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
-    .plugin(tauri_plugin_http::init())
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
     .manage(Recorder::new())
     .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None), overlay: AtomicBool::new(false) })
     .manage(Overlay::default())
+    .manage(Ranks::new())
     .setup(|app| {
       let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
       let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -445,7 +372,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, update_install, tracker_fetch, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, update_install, ranks::rank_lookup, ranks::rank_profile, ranks::rank_token_check, ranks::rank_player_id, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

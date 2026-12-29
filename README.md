@@ -145,7 +145,7 @@ de Visual Studio con C++.
 | `npm install` | Dependencias |
 | `npm run dev` | Abre la app con recarga en caliente |
 | `npm test` y `npm run lint` | Tests de JavaScript y ESLint |
-| `cargo test --lib` (en `src-tauri/`) | Tests de Rust |
+| `cargo test --lib` (en `src-tauri/`) | Tests de Rust de la app; en `prime/` y `server/`, los suyos con `cargo test` |
 | `npm run app` | Instalador, en `src-tauri/target/release/bundle/nsis/` |
 
 Para probar una compilación sin chocar con la app instalada, dale otra identidad:
@@ -157,16 +157,18 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
   - `recorder.rs` se conecta al juego y graba siempre. Con ventana, le pasa lo nuevo; sin ella,
     guarda un resumen con la hora de cada cosa.
   - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos.
+  - `ranks.rs` decide a quién preguntar los rangos: Prime, el servidor o tracker.gg.
   - `lib.rs`: ventana, bandeja, archivos, y leer tu MMR tras cada partida cuando no hay ventana.
 - **`src/`**, todo lo demás:
   - `App.jsx` interpreta los mensajes del juego.
   - `session.js` lleva la sesión en curso, y `sessions.js` el historial y la copia de seguridad.
   - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
-  - `prime.js` habla con Prime, y `ranks.js` decide a quién preguntar.
+  - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
   - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
     (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
   - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
-- **`server/`**: el servidor de rangos. Usa el mismo `prime.js`.
+- **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
+- **`server/`**: el servidor de rangos, también en Rust.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
 
 Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y lo
