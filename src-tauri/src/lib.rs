@@ -1,13 +1,16 @@
-// Lo que el navegador no puede: grabar la partida (recorder.rs), pedir los rangos
-// (ranks.rs), guardar las sesiones en disco y vivir en la bandeja del sistema.
+// Lo que el navegador no puede: llevar la partida y la sesión haya ventana o no (live.rs),
+// pedir los rangos (ranks.rs), pintar el overlay y vivir en la bandeja del sistema.
+mod live;
 mod overlay;
 mod ranks;
-mod recorder;
 
+use live::{Live, Old};
 use overlay::Overlay;
-use ranks::{MmrSource, Ranks};
-use recorder::{Message, Recorder, now_ms};
+use ranks::Ranks;
+use rl_core::demo::{Answer, Demo, Request};
+use rl_core::{Action, Patch};
 use serde::Deserialize;
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -27,7 +30,8 @@ struct AppState {
   minimized: AtomicBool,
   // Arrancó con Windows: la ventana solo se abre para leer los ajustes, sin enseñarse.
   boot_hidden: AtomicBool,
-  mmr_source: Mutex<Option<MmrSource>>,
+  prime_token: Mutex<String>,
+  demo: Mutex<Option<Demo>>,
   overlay: AtomicBool,
 }
 
@@ -46,19 +50,19 @@ struct Prefs {
   always_on_top: bool,
   tray_open: String,
   tray_quit: String,
-  mmr_source: Option<MmrSource>,
+  prime_token: String, // vacío = no hay
   // Los atajos del overlay (pequeño y completo), o nada si está apagado.
   overlay: Option<[overlay::Key; 2]>,
 }
 
 #[tauri::command]
-fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<'_, Recorder>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
+fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, live: State<'_, Live>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
   state.overlay.store(prefs.overlay.is_some(), Relaxed);
   overlay.set_keys(prefs.overlay);
-  recorder.interval_ms.store(prefs.interval_ms, Relaxed);
-  recorder.port.store(prefs.port, Relaxed);
+  live.interval_ms.store(prefs.interval_ms, Relaxed);
+  live.port.store(prefs.port, Relaxed);
   state.close_to_tray.store(prefs.close_to_tray, Relaxed);
-  *state.mmr_source.lock().unwrap() = prefs.mmr_source;
+  *state.prime_token.lock().unwrap() = prefs.prime_token;
   let _ = window.set_always_on_top(prefs.always_on_top);
   let _ = menu.open.set_text(prefs.tray_open);
   let _ = menu.quit.set_text(prefs.tray_quit);
@@ -67,16 +71,22 @@ fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<
   }
 }
 
-// El front pide lo grabado y lo que vaya llegando.
+// La ventana pide cómo va todo y, desde ahí, lo que vaya cambiando. old: lo que guardaba ella
+// hasta la 0.6.0.
 #[tauri::command]
-fn attach(recorder: State<'_, Recorder>, on_messages: Channel<Vec<Message>>) -> bool {
-  recorder.attach(on_messages)
+fn attach(live: State<'_, Live>, on_patch: Channel<Patch>, old: Option<Old>) {
+  live.attach(on_patch, old);
 }
 
-// Lo que recibió la ventana al abrirse ya está en el historial.
+// Lo que se hace desde la ventana: sesión nueva, borrar, copia de seguridad…
+#[tauri::command(async)]
+fn act(live: State<'_, Live>, action: Action) -> Result<Value, String> {
+  live.act(action)
+}
+
 #[tauri::command]
-fn confirm(recorder: State<'_, Recorder>) {
-  recorder.confirm();
+fn demo(state: State<'_, AppState>, request: Request, now: i64) -> Result<Answer, String> {
+  Demo::call(&mut state.demo.lock().unwrap(), request, now)
 }
 
 // --- Overlay (overlay.rs) ---
@@ -104,28 +114,6 @@ fn overlay_key_free(key: overlay::Key) -> bool {
   overlay::key_is_free(key)
 }
 
-// --- Historial de sesiones: un JSON en la carpeta de datos de la app ---
-fn data_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-  Ok(dir.join(name))
-}
-
-// None = todavía no hay archivo. Un error de lectura es otra cosa: el front no debe pisarlo.
-#[tauri::command]
-fn sessions_load(app: AppHandle) -> Result<Option<String>, String> {
-  match std::fs::read_to_string(data_file(&app, "sessions.json")?) {
-    Ok(text) => Ok(Some(text)),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-    Err(e) => Err(e.to_string()),
-  }
-}
-
-#[tauri::command]
-fn sessions_save(app: AppHandle, text: String) -> Result<(), String> {
-  recorder::write_file(&data_file(&app, "sessions.json")?, &text).map_err(|e| e.to_string())
-}
-
 // La copia de seguridad va a Descargas. Devuelve la ruta.
 #[tauri::command]
 fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, String> {
@@ -133,7 +121,7 @@ fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, St
     return Err("invalid name".into());
   }
   let file = app.path().download_dir().map_err(|e| e.to_string())?.join(name);
-  recorder::write_file(&file, &text).map_err(|e| e.to_string())?;
+  live::write_file(&file, &text).map_err(|e| e.to_string())?;
   Ok(file)
 }
 
@@ -170,56 +158,6 @@ async fn update_install(app: AppHandle, on_progress: Channel<u64>) -> Result<(),
   update.download_and_install(progress, || {}).await.map_err(|e| e.to_string())
 }
 
-// --- MMR sin ventana ---
-// {"Event":"Mmr","Data":{"server":[rangos]}}. Se escribe a mano: el grabador espera "Event"
-// delante y json! ordena las claves.
-fn mmr_message(ranks: &[serde_json::Value]) -> Option<String> {
-  let list = serde_json::to_string(ranks).ok()?;
-  Some(format!(r#"{{"Event":"Mmr","Data":{{"server":{list}}}}}"#))
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn ranks_become_messages_the_recorder_keeps() {
-    let msg = mmr_message(&[serde_json::json!({ "type": "playlist" })]).unwrap();
-    assert_eq!(recorder::event_name(&msg), Some("Mmr"));
-    assert_eq!(msg, r#"{"Event":"Mmr","Data":{"server":[{"type":"playlist"}]}}"#);
-  }
-}
-
-// Tu MMR cambia ~1 min después de la partida. Sin ventana se mira al empezar (para tener
-// de dónde partir) y, al acabar, cada 45 s hasta que cambia o pasan 6 min.
-fn watch_mmr(app: &AppHandle) {
-  let (mut last_poll, mut last_mmr, mut settled) = (0, String::new(), 0);
-  loop {
-    std::thread::sleep(Duration::from_secs(5));
-    keep_overlay_alive(app);
-    let recorder = app.state::<Recorder>();
-    let Some((start, end)) = recorder.unattended_match() else { continue };
-    let now = now_ms();
-    let after_match = end > settled && now < end + 6 * 60_000 && now >= last_poll + 45_000;
-    let new_match = start > last_poll;
-    if !(new_match || after_match) {
-      continue;
-    }
-    let Some(source) = app.state::<AppState>().mmr_source.lock().unwrap().clone() else { continue };
-    last_poll = now;
-    let mine = tauri::async_runtime::block_on(app.state::<Ranks>().mine(source));
-    match mine.ok().and_then(|ranks| mmr_message(&ranks)) {
-      Some(mmr) if mmr != last_mmr => {
-        recorder.push(mmr.clone());
-        last_mmr = mmr;
-        settled = end;
-      }
-      Some(_) => {}
-      None => settled = end, // error o bloqueo: no se insiste hasta la próxima partida
-    }
-  }
-}
-
 // Con la ventana minimizada, WebView2 deja de pintar y suelta la memoria que puede.
 fn set_webview_awake(window: &WebviewWindow, awake: bool) {
   #[cfg(windows)]
@@ -235,9 +173,9 @@ fn set_webview_awake(window: &WebviewWindow, awake: bool) {
 }
 
 // La ventana se crea al abrirla y se destruye al cerrarla: WebView2 son más de 100 MB, y
-// en la bandeja no hace falta (graba recorder.rs).
+// en la bandeja no hace falta (la partida la lleva live.rs).
 // En su propio hilo: en Windows, crear una ventana desde un evento se bloquea.
-// De una en una: crearla tarda, y pedirla dos veces abriría dos, cada una con su historial.
+// De una en una: crearla tarda, y pedirla dos veces abriría dos, y sobraría una.
 static OPENING: Mutex<()> = Mutex::new(());
 fn open_main(app: &AppHandle, visible: bool) {
   let app = app.clone();
@@ -262,14 +200,14 @@ fn open_main(app: &AppHandle, visible: bool) {
 
 // La página que recibía los mensajes y pintaba el overlay ya no está.
 fn detach(app: &AppHandle) {
-  app.state::<Recorder>().detach();
+  app.state::<Live>().detach();
   app.state::<Overlay>().keep(vec![]);
 }
 
 // Lo que sale en el overlay lo decide y lo dibuja el front, así que con el juego abierto hace
 // falta la ventana aunque no se vea. Con el juego cerrado se destruye, como siempre.
 fn overlay_needs_window(app: &AppHandle) -> bool {
-  app.state::<AppState>().overlay.load(Relaxed) && app.state::<Recorder>().connected()
+  app.state::<AppState>().overlay.load(Relaxed) && app.state::<Live>().connected()
 }
 
 fn keep_overlay_alive(app: &AppHandle) {
@@ -321,8 +259,7 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
-    .manage(Recorder::new())
-    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None), overlay: AtomicBool::new(false) })
+    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), prime_token: Mutex::default(), demo: Mutex::default(), overlay: AtomicBool::new(false) })
     .manage(Overlay::default())
     .manage(Ranks::new())
     .setup(|app| {
@@ -341,15 +278,20 @@ pub fn run() {
         })
         .build(app)?;
       app.manage(TrayMenu { open, quit });
-      if let Ok(file) = data_file(app.handle(), "pending.json") {
-        app.state::<Recorder>().restore(file);
-      }
-      let handle = app.handle().clone();
-      std::thread::spawn(move || handle.state::<Recorder>().run());
-      let handle = app.handle().clone();
-      std::thread::spawn(move || watch_mmr(&handle));
-      let handle = app.handle().clone();
-      std::thread::spawn(move || handle.state::<Overlay>().run(&handle));
+      let dir = app.path().app_data_dir()?;
+      std::fs::create_dir_all(&dir)?;
+      app.manage(Live::new(dir));
+      let in_background = |run: fn(&AppHandle)| {
+        let app = app.handle().clone();
+        std::thread::spawn(move || run(&app));
+      };
+      in_background(|app| app.state::<Live>().run());
+      in_background(|app| app.state::<Live>().look_up(&app.state::<Ranks>(), || app.state::<AppState>().prime_token.lock().unwrap().clone()));
+      in_background(|app| app.state::<Overlay>().run(app));
+      in_background(|app| loop {
+        std::thread::sleep(Duration::from_secs(5));
+        keep_overlay_alive(app);
+      });
       open_main(app.handle(), !std::env::args().any(|a| a == "--minimized"));
       Ok(())
     })
@@ -372,7 +314,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, update_install, ranks::rank_lookup, ranks::rank_profile, ranks::rank_token_check, ranks::rank_player_id, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, act, demo, backup_save, update_install, ranks::rank_profile, ranks::rank_token_check, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

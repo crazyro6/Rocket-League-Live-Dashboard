@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { t, getLang } from '../i18n'
-import { PLAYLISTS } from '../session'
+import { PLAYLISTS } from '../match'
 import { mmrPoints } from '../history'
 import { LineChart } from './Charts'
 

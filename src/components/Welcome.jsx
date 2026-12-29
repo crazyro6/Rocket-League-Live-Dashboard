@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, getLang, setLang, t } from '../i18n'
 import { STEPS, closeWelcome, goToStep } from '../welcome'
-import { demoProfile } from '../demo'
+import { EXAMPLE_PROFILE } from '../demo'
 import { useChosenPlayer } from '../profile'
 import { PlayerForm } from './Profile'
 import PlayerCard from './PlayerCard'
@@ -9,7 +9,6 @@ import PlayerCard from './PlayerCard'
 const GAME_FILE = 'TAGame\\Config\\DefaultStatsAPI.ini'
 const USER_FILE = 'My Games\\Rocket League\\TAGame\\Config\\TAStatsAPI.ini'
 const EXAMPLE = { Name: 'RocketFan', PrimaryId: 'Epic|RocketFan|0', TeamNum: 0, Score: 486, Goals: 2, Assists: 1, Saves: 3, Shots: 4, Boost: 72 }
-const EXAMPLE_PROFILE = demoProfile(EXAMPLE.Name)
 
 function Copy({ text }) {
   const [done, setDone] = useState(false)

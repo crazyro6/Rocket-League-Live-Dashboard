@@ -1,0 +1,17 @@
+[package]
+name = "rl-core"
+version = "0.1.0"
+description = "Match, session and history of RL Match Pulse, without screen or network"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

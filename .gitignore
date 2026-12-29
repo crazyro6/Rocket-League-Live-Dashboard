@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 target
 /prime/Cargo.lock
+/core/Cargo.lock
 dist
 dist-ssr
 *.local

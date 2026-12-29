@@ -1,4 +1,4 @@
-import { demo } from '../demo'
+import { demo } from '../live'
 import { t } from '../i18n'
 
 // Floating controls to fire the events a real match would produce.

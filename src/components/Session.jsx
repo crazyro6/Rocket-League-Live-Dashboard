@@ -1,14 +1,14 @@
 import { memo } from 'react'
 import Sparkline from './Sparkline'
 import { t, getLang } from '../i18n'
-import { signed as fmtDelta, streakOf } from '../match'
-import { PLAYLISTS, isMmrPending, resetSession, useSession } from '../session'
+import { PLAYLISTS, isMmrPending, signed as fmtDelta, streakOf } from '../match'
+import { resetSession, useLive } from '../live'
 
 // Barra lateral de la sesión. Aparte y con memo: solo cambia al acabar una partida o
 // moverse el MMR, así que no debe repintarse con cada estado del juego.
 // `lang` solo está para repintar al cambiar de idioma.
 export default memo(function Session({ now, onOpenHistory }) {
-  const { history: sessionHistory, sessionStats, startedAt, mmrSession, mmrActivePlaylist, mmrSeries } = useSession()
+  const { history: sessionHistory, sessionStats, startedAt, mmrSession, mmrActivePlaylist, mmrSeries } = useLive('session')
   const wins = sessionHistory.filter((m) => m.result === 'W').length
   const losses = sessionHistory.filter((m) => m.result === 'L').length
 

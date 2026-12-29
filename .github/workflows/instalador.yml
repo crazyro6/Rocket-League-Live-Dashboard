@@ -41,6 +41,8 @@ jobs:
           npm run app -- --config firma.json
       - run: cargo test --release --lib
         working-directory: src-tauri
+      - run: cargo test
+        working-directory: core
       - name: Comprobar que abre
         shell: pwsh
         run: |
