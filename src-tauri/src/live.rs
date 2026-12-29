@@ -2,6 +2,7 @@
 // los rangos (core/). Con ventana, le manda cada poco lo que ha cambiado; sin ella (en la
 // bandeja) sigue contando y guardando igual, así que no hace falta tener un WebView2 vivo.
 use crate::ranks::Ranks;
+use rl_core::overlay::{Config, Element, Item, Texts};
 use rl_core::{Action, Core, Found, History, Lookup, NotFound, Patch, Saved, Session, Who};
 use serde::Deserialize;
 use serde_json::Value;
@@ -114,13 +115,15 @@ pub struct Live {
   dir: PathBuf,
   // Primer arranque con esta versión: se espera a que la ventana traiga lo suyo.
   first_run: AtomicBool,
+  // Pone el overlay encima del juego (overlay.rs).
+  show: Box<dyn Fn(Vec<Element>) + Send + Sync>,
   pub interval_ms: AtomicU64,
   pub port: AtomicU16,
 }
 
 impl Live {
   // dir: la carpeta de datos de la app.
-  pub fn new(dir: PathBuf) -> Self {
+  pub fn new(dir: PathBuf, show: impl Fn(Vec<Element>) + Send + Sync + 'static) -> Self {
     let history = History::load(read_file(&dir.join("sessions.json")));
     let saved = read_file(&dir.join("session.json")).ok().flatten();
     let first_run = saved.is_none();
@@ -129,12 +132,13 @@ impl Live {
       inner: Mutex::new(Inner { core: Core::new(saved, history, now_ms()), sink: None }),
       dir,
       first_run: AtomicBool::new(first_run),
+      show: Box::new(show),
       interval_ms: AtomicU64::new(250),
       port: AtomicU16::new(49123),
     }
   }
 
-  // Tras cada cambio: guarda lo que toque y avisa a la ventana.
+  // Tras cada cambio: guarda lo que toque y avisa a la ventana y al overlay.
   fn flush(&self, inner: &mut Inner) {
     let Inner { core, sink } = inner;
     let patch = sink.is_some().then(|| core.take(false));
@@ -147,6 +151,9 @@ impl Live {
     }
     if let (Some(patch), Some(channel)) = (patch, &sink) && !patch.is_empty() && channel.send(patch).is_err() {
       *sink = None;
+    }
+    if let Some(elements) = core.take_overlay() {
+      (self.show)(elements);
     }
   }
 
@@ -189,8 +196,21 @@ impl Live {
     self.flush(&mut inner);
   }
 
-  pub fn connected(&self) -> bool {
-    self.inner.lock().unwrap().core.is_connected()
+  // --- Overlay ---
+  pub fn set_overlay(&self, config: Option<Config>, texts: Texts) {
+    let mut inner = self.inner.lock().unwrap();
+    inner.core.set_overlay(config, texts);
+    self.flush(&mut inner);
+  }
+
+  pub fn overlay_key(&self, layer: usize) {
+    let mut inner = self.inner.lock().unwrap();
+    inner.core.overlay_key(layer);
+    self.flush(&mut inner);
+  }
+
+  pub fn overlay_sample(&self, item: &Item) -> Option<Element> {
+    self.inner.lock().unwrap().core.overlay_sample(item)
   }
 
   // Lo que la versión anterior grabó en la bandeja y no llegó a contar.
@@ -213,8 +233,8 @@ impl Live {
     loop {
       let next = {
         let mut inner = self.inner.lock().unwrap();
-        let everyone = inner.sink.is_some();
-        inner.core.next_lookup(now_ms(), everyone)
+        let window = inner.sink.is_some();
+        inner.core.next_lookup(now_ms(), window)
       };
       let Some(lookup) = next else {
         std::thread::sleep(Duration::from_secs(1));
@@ -274,8 +294,8 @@ impl Live {
       }
       if last.elapsed().as_millis() as u64 >= self.interval_ms.load(Relaxed) {
         let mut inner = self.inner.lock().unwrap();
-        // Sin ventana no hay prisa.
-        if inner.sink.is_some() || last.elapsed().as_secs() >= 1 {
+        // Sin nadie mirando no hay prisa.
+        if inner.sink.is_some() || inner.core.overlay_is_on() || last.elapsed().as_secs() >= 1 {
           last = Instant::now();
           self.flush(&mut inner);
         }
@@ -341,11 +361,11 @@ mod tests {
   #[test]
   fn what_is_played_in_the_tray_is_saved_and_shown_later() {
     let dir = folder("tray");
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     play(&live);
     drop(live); // cierre a lo bruto: actualización, apagado…
 
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     let got = open_window(&live, Value::Null);
     let first = got.lock().unwrap()[0].clone();
     assert_eq!(first["session"]["history"][0]["result"], "W");
@@ -363,12 +383,26 @@ mod tests {
   }
 
   #[test]
+  fn the_overlay_works_without_a_window() {
+    let dir = folder("overlay");
+    let shown = Arc::new(Mutex::new(vec![]));
+    let out = shown.clone();
+    let live = Live::new(dir.clone(), move |elements| out.lock().unwrap().push(elements.len()));
+    let layer = json!({ "when": "key", "key": { "modifiers": 1, "vk": 80 }, "items": [{ "id": "a", "type": "session", "fields": [], "x": 0, "y": 0, "size": 1, "bg": 0 }] });
+    live.set_overlay(serde_json::from_value(json!({ "inMenus": true, "small": layer, "full": layer })).unwrap(), Texts::default());
+    live.overlay_key(0);
+    live.overlay_key(0);
+    assert_eq!(*shown.lock().unwrap(), [1, 0]);
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
   fn updating_keeps_the_session_and_what_the_tray_had_recorded() {
     let dir = folder("update");
     let at = now_ms() - 60_000;
     let entries: Vec<_> = messages().iter().map(|m| format!(r#"{{"at":{at},"msg":{m},"players":null,"pinned":true,"sent":false,"starts_match":false}}"#)).collect();
     std::fs::write(dir.join("pending.json"), format!("[{}]", entries.join(","))).unwrap();
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     let played = json!({ "id": "a", "startedAt": at - 9, "endedAt": at - 5, "blueScore": 1, "orangeScore": 0, "result": "W", "playlistId": 10, "stats": {}, "mmrDelta": 9, "mmr": 700 });
     let old = json!({ "session": { "startedAt": at - 9, "history": [played] }, "me": { "primaryId": "Epic|mia|0", "name": "mia" } });
     let got = open_window(&live, old.clone());
@@ -377,7 +411,7 @@ mod tests {
     assert!(!dir.join("pending.json").exists());
     drop(live);
     // La segunda vez ya no se le hace caso.
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     live.act(Action::Reset { feed: false }).unwrap();
     let got = open_window(&live, old);
     assert!(got.lock().unwrap()[0]["session"]["history"].as_array().unwrap().is_empty());
@@ -387,7 +421,7 @@ mod tests {
   #[test]
   fn an_odd_old_session_does_not_stop_the_app() {
     let dir = folder("odd");
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     let got = open_window(&live, json!({ "session": { "startedAt": 5, "history": [null] }, "me": 7 }));
     assert!(got.lock().unwrap()[0]["session"]["history"].as_array().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
@@ -397,7 +431,7 @@ mod tests {
   fn an_unreadable_history_is_left_alone() {
     let dir = folder("broken");
     std::fs::write(dir.join("sessions.json"), "{roto").unwrap();
-    let live = Live::new(dir.clone());
+    let live = Live::new(dir.clone(), |_| {});
     play(&live);
     assert_eq!(std::fs::read_to_string(dir.join("sessions.json")).unwrap(), "{roto");
     let _ = std::fs::remove_dir_all(dir);

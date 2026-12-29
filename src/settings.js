@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { t } from './i18n.js'
+import { t, textsOf } from './i18n.js'
 import { getPrimeToken } from './ranks.js'
-import { DEFAULT_OVERLAY } from './overlayModel.js'
+import { DEFAULT_OVERLAY, OVERLAY_TEXTS } from './overlayModel.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
@@ -27,6 +27,7 @@ function load() {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* corrupto: valores por defecto */ }
   const out = { ...DEFAULTS }
   for (const k of Object.keys(DEFAULTS)) if (saved[k] !== null && typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
+  out.overlay = { ...DEFAULT_OVERLAY, ...out.overlay } // lo guardado puede ser de antes de alguna opción
   if (!(out.refresh in REFRESH_MS)) out.refresh = DEFAULTS.refresh
   return out
 }
@@ -52,6 +53,7 @@ export const pushPrefs = () => invoke('set_prefs', {
     trayOpen: t('tray.open'),
     trayQuit: t('tray.quit'),
     primeToken: getPrimeToken(),
-    overlay: settings.overlay.on ? [settings.overlay.small.key, settings.overlay.full.key] : null,
+    overlay: settings.overlay.on ? settings.overlay : null,
+    overlayTexts: textsOf(OVERLAY_TEXTS),
   },
 })

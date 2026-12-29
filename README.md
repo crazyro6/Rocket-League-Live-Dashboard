@@ -33,6 +33,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 - Tus datos por encima del juego: uno pequeño y uno completo, que salen con cada gol y se van al
   reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
 - Se pueden dejar siempre a la vista. Al activarlo, la app avisa de lo que cuesta y pide confirmarlo.
+- En los menús del juego también: tu sesión y los jugadores de la última partida. Se puede quitar.
 - En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
   elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
 - Viene apagado. El juego tiene que estar en modo sin bordes.
@@ -115,9 +116,11 @@ Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, R
 | Escondido | 232 | 1,4 ms |
 | A la vista | 219 | 8,5 ms |
 
-No depende de lo que se dibuje: con una ventana encima, Windows compone la imagen en vez de pasarla
-directa al monitor. Se libran los PC cuya gráfica y monitor admiten planos superpuestos (MPO; este
-no) y los overlays que se inyectan en el juego, como el de Overwolf. Este no se inyecta.
+Es el peor caso, no siempre pasa: con una ventana encima, Windows a veces compone la imagen en vez de
+pasarla directa al monitor. Lo decide él, y cambia de una vez que abres el juego a otra con el mismo
+overlay. No lo evita usar otro tipo de ventana (en capas, DirectComposition, opaca) ni añadir una
+transparente a pantalla completa: en 8 aperturas costó 19 de 32 veces sin ella y 15 de 32 con ella.
+Lo único seguro es esconderlo mientras se juega, y por eso de serie solo sale con los goles.
 
 Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
 cifras al azar con ráfagas tan cortas.
@@ -149,20 +152,22 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 ### Cómo está organizado
 
 - **`core/`**: la partida (quién eres, el modo, quién gana), la sesión, el MMR, el historial con su
-  copia de seguridad, a quién pedirle los rangos y cuándo, y el modo demo. En Rust, sin pantalla, red
-  ni reloj propios: la app lo usa tal cual y la demo de la web, compilado a WebAssembly.
+  copia de seguridad, a quién pedirle los rangos y cuándo, qué enseña el overlay y dónde va cada cosa,
+  y el modo demo. En Rust, sin pantalla, red ni reloj propios: la app lo usa tal cual y la demo de la
+  web, compilado a WebAssembly.
 - **`src-tauri/src/`**, lo que un navegador no puede hacer:
   - `live.rs` se conecta al juego y se lo pasa a `core/`, haya ventana o no. Lo guarda en disco y,
     si hay ventana, le manda lo que ha cambiado.
-  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos.
+  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos. Las pinta `draw.rs`, con
+    Direct2D.
   - `ranks.rs` decide a quién preguntar los rangos: Prime, el servidor o tracker.gg.
   - `lib.rs`: ventana, bandeja, archivos y actualizaciones.
 - **`src/`**, lo que se ve:
   - `live.js` recibe lo que cambia en la partida, la sesión y el historial, y pide lo que haga falta.
   - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
   - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
-  - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
-    (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
+  - `overlayModel.js`: lo que se puede elegir del overlay. El editor de los ajustes enseña lo que
+    pinta Rust, así que se ve igual que en el juego.
   - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
 - **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
 - **`server/`**: el servidor de rangos, también en Rust.

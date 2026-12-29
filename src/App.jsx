@@ -11,13 +11,12 @@ import DemoPanel from './components/DemoPanel'
 import { DEMO } from './demo'
 import { t, useLang } from './i18n'
 import { useSettings, pushPrefs } from './settings'
-import { chooseMe, forgetMe, pushLivePrefs, resetSession, startLive, useLive } from './live'
+import { chooseMe, forgetMe, pickPlaylist, pushLivePrefs, resetSession, startLive, useLive } from './live'
 import { checkOnOpen, useUpdate } from './updates'
 import { closeWelcome, useWelcomeStep } from './welcome'
 import Welcome from './components/Welcome'
 import UpdateNotice from './components/UpdateNotice'
 import { PLAYLISTS, isBotId } from './match'
-import { refreshOverlay, setOverlayPlaylist, startOverlay } from './overlay'
 
 // The bars glide from one reading to the next in ~30 steps a second. A continuous
 // transition looks the same and costs three times as much: it redraws at the
@@ -51,26 +50,23 @@ function App() {
   const update = useUpdate()
   const welcomeStep = useWelcomeStep()
   useEffect(() => { if (!DEMO) checkOnOpen() }, [])
-  useEffect(() => { startOverlay().catch((err) => console.warn('overlay:', err)) }, [])
   useEffect(() => {
     // pushPrefs goes last: when the app starts with Windows, Rust closes this window as soon as it has them.
     startLive().then(pushLivePrefs).catch((err) => console.warn('live:', err)).then(pushPrefs)
-    refreshOverlay()
     document.addEventListener('visibilitychange', pushPrefs)
     return () => document.removeEventListener('visibilitychange', pushPrefs)
   }, [settings, lang])
   // Playlist shown in the rank cards: the detected one, unless the user picked another tab for this match.
   const [pick, setPick] = useState({ match: 0, id: null })
-  const setPlaylistPick = (id) => setPick({ match: matchNumber, id })
+  const setPlaylistPick = (id) => { setPick({ match: matchNumber, id }); pickPlaylist(matchNumber, id) }
   const selectedPlaylistId = (pick.match === matchNumber ? pick.id : null) ?? detectedPlaylistId ?? 11
   const [openHistory] = useState(() => () => setView('history')) // stable, for memo
-  useEffect(() => setOverlayPlaylist(selectedPlaylistId), [selectedPlaylistId])
   const limited = limitedUntil > now
   const limitedMins = Math.max(1, Math.ceil((limitedUntil - now) / 60000))
 
   const players = matchData?.Players || []
   const myTeam = players.find((p) => p?.PrimaryId === myPrimaryId)?.TeamNum
-  // Boost is a spectator-only field: only your own team has it (see CLAUDE.md).
+  // Boost is a spectator-only field: only your own team has it.
   const boostTeam = myTeam === 0 || myTeam === 1 ? myTeam : players.find((p) => typeof p?.Boost === 'number')?.TeamNum
 
   const renderTeam = (teamNum) => (

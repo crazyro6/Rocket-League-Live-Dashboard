@@ -73,7 +73,7 @@ fn a_whole_match_and_its_mmr() {
   assert_eq!(g.wait(20 * SEC, true), ["mia", "ana", "leo", "eva"]); // tú el primero, y de uno en uno
   g.event("GoalScored", json!({ "GoalSpeed": 91.6, "Scorer": { "Name": "mia", "TeamNum": 0 }, "Assister": { "Name": "" } }));
   let patch = g.core.take(false);
-  assert_eq!((patch.goal, patch.game), (Some(true), Some(GameView { number: 1, live: true, playlist: Some(11) })));
+  assert_eq!(patch.game, Some(GameView { number: 1, live: true, playlist: Some(11) }));
   assert_eq!(serde_json::to_value(&patch.feed.unwrap()[0]).unwrap(), json!({ "id": "f1", "icon": "⚽", "teamNum": 0, "mine": true, "key": "feed.goal", "params": { "name": "mia" }, "detail": "92 km/h" }));
   g.event("RoundStarted", json!({})).state(&FOUR, 1, 0).event("MatchEnded", json!({ "WinnerTeamNum": 0 }));
   assert!(!g.core.take(false).game.unwrap().live);
@@ -249,4 +249,150 @@ fn the_demo_plays_by_itself() {
   assert!(delta.as_i64().unwrap() >= 8);
   assert_eq!(ask(r#"{"do":"profile"}"#, 0)["reply"]["name"], "RocketFan");
   assert!(ask(r#"{"do":"export","favorites":[]}"#, 0)["reply"].as_str().unwrap().contains("rl-match-pulse"));
+}
+
+// --- Overlay ---
+fn item(kind: &str, who: &str, fields: &[&str]) -> Value {
+  json!({ "id": kind, "type": kind, "who": who, "fields": fields, "x": 0, "y": 1, "size": 1.3, "bg": 0.8 })
+}
+
+// El pequeño enseña la sesión, y el completo lo que diga `items`.
+fn overlay(small: &str, full: &str, in_menus: bool, items: Value) -> Option<overlay::Config> {
+  let key = json!({ "modifiers": 1, "vk": 80, "label": "Alt + P" });
+  let config = json!({ "on": true, "inMenus": in_menus, "small": { "when": small, "key": key, "items": [item("session", "me", &["mmr"])] }, "full": { "when": full, "key": key, "items": items } });
+  Some(serde_json::from_value(config).unwrap())
+}
+
+impl Game {
+  fn overlay(&mut self, small: &str, full: &str, in_menus: bool) -> &mut Self {
+    let items = json!([item("score", "all", &["clock"]), item("players", "all", &["boost"])]);
+    self.core.set_overlay(overlay(small, full, in_menus, items), Default::default());
+    self
+  }
+  // Los elementos que se ven.
+  fn seen(&mut self) -> Vec<String> {
+    self.core.take_overlay();
+    self.core.overlay_elements().into_iter().map(|e| e.id).collect()
+  }
+}
+
+#[test]
+fn the_overlay_comes_out_with_goals_and_its_shortcut() {
+  let mut g = Game::new();
+  g.overlay("goal", "key", false).start();
+  assert!(g.seen().is_empty());
+  assert_eq!(g.event("GoalScored", json!({})).seen(), ["session"]);
+  g.core.overlay_key(0); // se quita antes de reanudar
+  assert!(g.seen().is_empty());
+  assert!(g.event("RoundStarted", json!({})).seen().is_empty());
+  g.core.overlay_key(0); // sacado a mano, se queda
+  g.core.overlay_key(1);
+  assert_eq!(g.event("GoalScored", json!({})).event("RoundStarted", json!({})).seen(), ["session", "score", "players"]);
+  assert!(g.core.take_overlay().is_none()); // nada nuevo que pintar
+  g.core.overlay_key(0);
+  g.core.overlay_key(1);
+  assert_eq!(g.core.take_overlay(), Some(vec![]));
+  g.overlay("always", "key", false);
+  assert_eq!(g.seen(), ["session"]);
+  g.core.set_overlay(None, Default::default());
+  assert!(g.seen().is_empty());
+}
+
+#[test]
+fn what_you_hide_stays_hidden_next_time() {
+  let mut g = Game::new();
+  g.overlay("always", "always", false).start();
+  g.core.overlay_key(1);
+  assert_eq!(g.seen(), ["session"]);
+  let saved: Saved = serde_json::from_str(&g.core.take_files().0.unwrap()).unwrap();
+  g.core = Core::new(saved, History::load(Ok(None)), g.now);
+  assert_eq!(g.overlay("always", "always", false).start().seen(), ["session"]);
+  g.overlay("always", "key", false).overlay("always", "always", false); // volver a elegirlo lo saca
+  assert_eq!(g.seen(), ["session", "score", "players"]);
+}
+
+#[test]
+fn the_overlay_in_the_menus() {
+  let mut g = Game::new();
+  assert_eq!(g.overlay("always", "always", true).seen(), ["session"]); // aún no se ha jugado nada
+  assert_eq!(g.start().seen(), ["session", "score", "players"]);
+  // Al acabar se quedan los jugadores, para verlos con calma; el marcador ya no.
+  assert_eq!(g.event("MatchEnded", json!({ "WinnerTeamNum": 0 })).seen(), ["session", "players"]);
+  assert_eq!(g.event("MatchDestroyed", json!({})).seen(), ["session", "players"]);
+  assert!(g.overlay("always", "always", false).seen().is_empty());
+}
+
+#[test]
+fn the_overlay_needs_everybodys_ranks() {
+  let mut g = Game::new();
+  g.overlay("goal", "goal", true).start();
+  assert_eq!(g.wait(MIN, false), ["mia", "ana", "leo", "eva"]);
+  let mut g = Game::new();
+  g.core.set_overlay(overlay("goal", "goal", true, json!([])), Default::default());
+  assert_eq!(g.start().wait(MIN, false), ["mia"]);
+}
+
+#[test]
+fn players_in_the_overlay() {
+  let mut g = Game::new();
+  let texts = ["card.bot", "card.noProfile", "card.unranked"].map(|k| (k.to_string(), k[5..].to_string())).into();
+  let all = ["rank", "mmr", "career", "stats", "boost"];
+  let items = ["all", "me", "team", "rivals"].map(|who| item("players", who, &all));
+  g.core.set_overlay(overlay("key", "always", false, json!(items)), texts);
+  let player = |name: &str, team: i64, boost: Option<i64>| json!({ "Name": name, "PrimaryId": if name == "bot" { "Unknown|0|0".into() } else { format!("Epic|{name}|0") }, "TeamNum": team, "Score": 10, "Goals": 1, "Shots": 3, "Boost": boost });
+  let players = [player("leo", 0, None), player("mia", 1, Some(40)), player("ana", 1, None), player("bot", 0, None), json!({ "Name": "mira", "TeamNum": 255 })];
+  g.event("UpdateState", json!({ "Players": players, "Game": { "bHasTarget": true, "Target": { "Name": "mia" } } }));
+  let ranked = json!({ "tier": { "value": 16, "metadata": { "name": "Champion I" } }, "division": { "metadata": { "name": "Division II" } }, "rating": { "value": 1015.0 } });
+  let career = json!({ "wins": { "displayValue": "1284" }, "goals": { "displayValue": "3127" }, "goalShotRatio": { "displayValue": "44" } });
+  let profile = json!({ "segments": [{ "type": "playlist", "attributes": { "playlistId": 10 }, "stats": ranked }, { "type": "overview", "stats": career }] });
+  g.core.lookups.profiles = [("Epic|mia|0".into(), Some(profile)), ("Epic|leo|0".into(), None)].into();
+  g.core.read_state();
+  g.core.act(Action::Pick { number: g.core.game.view().number, playlist: Some(10) }, g.now).unwrap(); // elegido a mano en el panel
+  let shown: Vec<_> = g.core.take_overlay().unwrap().into_iter().map(|e| match e.model {
+    overlay::Model::Players { columns, rows } => (columns, rows),
+    other => panic!("{other:?}"),
+  }).collect();
+  let names = |n: usize| shown[n].1.iter().map(|r| r.name.as_str()).collect::<Vec<_>>();
+  assert_eq!((names(0), names(1)), (vec!["mia", "ana", "leo", "bot"], vec!["mia"])); // tu equipo, arriba
+  assert_eq!((names(2), names(3)), (vec!["mia", "ana"], vec!["leo", "bot"]));
+  let (columns, rows) = &shown[0];
+  assert_eq!(rows[0].cells, ["1015", "1284", "3127", "44%", "10", "1", "0", "0", "3"]);
+  assert_eq!((rows[0].icon, rows[0].sub.as_str(), rows[0].me), (Some(16), "Champion I · Div. II", true));
+  assert_eq!(rows.iter().map(|r| r.boost).collect::<Vec<_>>(), [Some(40), None, None, None]);
+  assert_eq!(rows[1..].iter().map(|r| r.sub.as_str()).collect::<Vec<_>>(), ["…", "noProfile", "bot"]);
+  assert!(rows.iter().all(|r| r.cells.len() == columns.len()));
+}
+
+// Cada letra ocupa medio cuerpo.
+struct Mono;
+impl layout::Measure for Mono {
+  fn width(&self, text: &str, font: layout::Font) -> f32 {
+    text.chars().count() as f32 * font.size as f32 / 2.0
+  }
+}
+
+#[test]
+fn everything_fits_in_its_element() {
+  use layout::{Align, Measure, Shape};
+  let core = Core::new(Saved::default(), History::load(Ok(None)), T);
+  let all = ["rank", "mmr", "career", "stats", "boost", "net", "record", "streak", "graph", "clock"];
+  for kind in ["players", "session", "score", "feed"] {
+    for fields in [&all[..], &all[..1], &[]] {
+      let item = serde_json::from_value(item(kind, "all", fields)).unwrap();
+      let drawing = core.overlay_sample(&item).unwrap().model.layout(&Mono);
+      for shape in &drawing.shapes {
+        let (left, right) = match shape {
+          Shape::Rect { x, w, .. } => (*x, x + w),
+          Shape::Icon { x, size, .. } => (*x, x + size),
+          Shape::Line { points, .. } => (points[0].0, points.last().unwrap().0),
+          Shape::Text { text, x, font, align, .. } => {
+            let w = Mono.width(text, *font);
+            let left = x - match align { Align::Left => 0.0, Align::Center => w / 2.0, Align::Right => w };
+            (left, left + w)
+          }
+        };
+        assert!(left >= 8.0 && right <= drawing.w - 8.0, "{kind} {fields:?}: {shape:?} in {}", drawing.w);
+      }
+    }
+  }
 }

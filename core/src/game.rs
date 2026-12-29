@@ -38,17 +38,17 @@ fn data_of(raw: &str) -> Option<Box<RawValue>> {
 }
 
 // --- Leer sin fiarse de lo que venga ---
-fn int(v: &Value) -> i64 {
+pub fn int(v: &Value) -> i64 {
   v.as_i64().or_else(|| v.as_f64().map(|n| n as i64)).unwrap_or(0)
 }
-fn text(v: &Value) -> &str {
+pub fn text(v: &Value) -> &str {
   v.as_str().unwrap_or("")
 }
-fn list(v: &Value) -> &[Value] {
+pub fn list(v: &Value) -> &[Value] {
   v.as_array().map_or(&[], Vec::as_slice)
 }
 // 0 azul, 1 naranja; None, un espectador.
-fn team_of(player: &Value) -> Option<i64> {
+pub fn team_of(player: &Value) -> Option<i64> {
   player["TeamNum"].as_i64().filter(|n| matches!(n, 0 | 1))
 }
 fn score(teams: &[Value], team: i64) -> i64 {
@@ -94,21 +94,21 @@ pub struct Waiting {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FeedItem {
-  id: String,
-  icon: &'static str,
+  pub id: String,
+  pub icon: &'static str,
   #[serde(rename = "teamNum")]
-  team: Option<i64>,
-  mine: bool,
-  key: &'static str, // en i18n.js
-  params: FeedNames,
-  detail: String,
+  pub team: Option<i64>,
+  pub mine: bool,
+  pub key: &'static str, // en i18n.js
+  pub params: FeedNames,
+  pub detail: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-struct FeedNames {
-  name: String,
+pub struct FeedNames {
+  pub name: String,
   #[serde(skip_serializing_if = "Option::is_none")]
-  other: Option<String>,
+  pub other: Option<String>,
 }
 
 // Lo que se sabe de la partida que se está jugando.
@@ -133,7 +133,7 @@ pub struct Game {
   pub playlist: Option<i64>,
   detected: Option<i64>,
   number: u32,
-  in_match: bool, // en los menús no hay nada que enseñar en el overlay
+  in_match: bool, // o en los menús
   key: String,
   current: Current,
   last_result: String, // para no contar dos veces la misma
@@ -263,7 +263,7 @@ impl Core {
         self.game.current = Current::default();
         self.game.in_match = false;
         self.game.key.clear();
-        self.goal = Some(false);
+        self.overlay.goal(false);
       }
       "MatchCreated" | "MatchInitialized" => {
         self.game.current = Current::default();
@@ -271,7 +271,7 @@ impl Core {
           "" => format!("match-{at}"),
           guid => guid.into(),
         };
-        self.goal = Some(false);
+        self.overlay.goal(false);
         self.game.feed.clear();
         self.changed.feed = true;
         if event == "MatchCreated" || self.game.number == 0 {
@@ -281,14 +281,14 @@ impl Core {
       }
       // También tras cada gol, al acabar la cuenta atrás.
       "RoundStarted" => {
-        self.goal = Some(false);
+        self.overlay.goal(false);
         self.game.current.round_started = true;
         self.game.current.started_at.get_or_insert(at);
         self.game.key = self.match_key(&data);
         self.playlist_settled(at);
       }
       "GoalScored" => {
-        self.goal = Some(true);
+        self.overlay.goal(true);
         let scorer = &data["Scorer"];
         if !text(&scorer["Name"]).is_empty() {
           let assister = Some(text(&data["Assister"]["Name"])).filter(|n| !n.is_empty()).map(String::from);
@@ -398,7 +398,7 @@ impl Core {
   }
 
   fn match_ended(&mut self, data: &Value, at: i64) {
-    self.goal = Some(false);
+    self.overlay.goal(false);
     let state = self.game.state.take();
     let last = state.as_ref().map_or(&Value::Null, |s| &s.data);
     let pick = |own: &'_ Value, old: &'_ Value| if own.is_array() { own.clone() } else { old.clone() };
@@ -421,7 +421,7 @@ impl Core {
   }
 
   fn match_destroyed(&mut self, data: &Value, at: i64) {
-    self.goal = Some(false);
+    self.overlay.goal(false);
     self.game.in_match = false;
     let now = &self.game.current;
     let started = now.round_started || now.peak != [0, 0];

@@ -11,7 +11,7 @@ globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v
 globalThis.document = { documentElement: {}, addEventListener() {} }
 const asked = []
 globalThis.tauri = async (command, args) => { asked.push([command, args]); return null }
-const { chooseMe, forgetMe, getLive, onPatch, pushLivePrefs, startLive } = await import('./live.js')
+const { chooseMe, forgetMe, getLive, pushLivePrefs, startLive } = await import('./live.js')
 const { getMe } = await import('./ranks.js')
 
 test('the first time, Rust gets the session this window used to keep', async () => {
@@ -25,12 +25,10 @@ test('the first time, Rust gets the session this window used to keep', async () 
 
 test('each message changes only what it brings', () => {
   const { onPatch: channel } = asked[0][1]
-  const seen = []
-  onPatch((patch) => seen.push(Object.keys(patch).join()))
   channel.onmessage({ connected: true, me: { primaryId: 'Epic|abc|0', name: 'Yo' } })
   const { profiles } = getLive()
-  channel.onmessage({ goal: true, state: { Players: [] } })
-  assert.deepEqual([getLive().connected, getLive().me.name, getLive().profiles === profiles, seen], [true, 'Yo', true, ['connected,me', 'goal,state']])
+  channel.onmessage({ state: { Players: [] } })
+  assert.deepEqual([getLive().connected, getLive().me.name, getLive().profiles === profiles], [true, 'Yo', true])
   assert.deepEqual(getMe(), { primaryId: 'Epic|abc|0', name: 'Yo' })
   channel.onmessage({ me: { primaryId: 'Unknown|0|0', name: 'Bot' } })
   assert.equal(getMe().name, 'Yo')

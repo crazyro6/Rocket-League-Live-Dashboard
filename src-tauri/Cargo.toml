@@ -31,5 +31,7 @@ tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 windows-core = "0.62"
+windows-numerics = "0.3"
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
