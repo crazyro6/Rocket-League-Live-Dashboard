@@ -36,7 +36,7 @@ ejemplo un tema de [ntfy](https://ntfy.sh) con un nombre difícil de adivinar:
 Necesita un sistema de 64 bits. Es un solo programa, sin nada más que instalar:
 
 ```bash
-curl -fL https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases/download/servidor/rl-ranks-arm64.tar.gz | tar xz
+curl -fL https://github.com/crazyro6/rl-match-pulse/releases/download/servidor/rl-ranks-arm64.tar.gz | tar xz
 sudo bash rl-ranks/instalar.sh
 sudo bash /usr/local/lib/rl-ranks/token.sh
 ```
