@@ -3,9 +3,9 @@
 Tu partida de Rocket League en la otra pantalla: marcador, rango de todos los jugadores y tu
 MMR, en directo. App gratis para Windows, en español e inglés.
 
-**[Descargar](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)** ·
+**[Descargar](https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases/latest/download/RL-Match-Pulse-setup.exe)** ·
 [Web y demo](https://roypara.com/pulse/) · [English](https://roypara.com/en/pulse/) ·
-[Novedades](https://github.com/crazyro6/rl-match-pulse/releases)
+[Novedades](https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases)
 
 ![Una partida 2v2 en directo](.github/capturas/partida.png)
 
@@ -203,7 +203,7 @@ Rust, para arrancar sin ventana.
    versión al compilarse.
 
 La primera versión, una web local con Node, está en el historial, en el commit
-[`f7c6749`](https://github.com/crazyro6/rl-match-pulse/tree/f7c674964c6ad2619b260286af34e793e2df0112).
+[`f7c6749`](https://github.com/crazyro6/Rocket-League-Live-Dashboard/tree/f7c674964c6ad2619b260286af34e793e2df0112).
 
 ## Apoyar el proyecto
 
