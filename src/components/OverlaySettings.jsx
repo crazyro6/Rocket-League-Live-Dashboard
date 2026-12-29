@@ -87,13 +87,13 @@ function Element({ item, stageH, dim, selected, onSelect, onChange, onRemove }) 
     <div ref={box} className={selected ? 'hud-item selected' : 'hud-item'} style={style} role="button" tabIndex={0} aria-pressed={selected} aria-label={t(`ov.type.${item.type}`)}
       onPointerDown={drag('move')} onFocus={onSelect} onKeyDown={onKeyDown}>
       <canvas ref={canvas} />
-      {selected && <i className={`hud-grip ${item.x <= 0.5 ? 'right' : 'left'} ${item.y <= 0.5 ? 'bottom' : 'top'}`} onPointerDown={drag('size')} />}
+      <i className={`hud-grip ${item.x <= 0.5 ? 'right' : 'left'} ${item.y <= 0.5 ? 'bottom' : 'top'}`} onPointerDown={drag('size')} />
     </div>
   )
 }
 
 const MODIFIERS = [['ctrlKey', 2, 'Ctrl'], ['altKey', 1, 'Alt'], ['shiftKey', 4, 'Shift']]
-function KeyPicker({ label, help, value, taken, onChange }) {
+function KeyPicker({ label, value, taken, onChange }) {
   const [listening, setListening] = useState(false)
   const [error, setError] = useState('')
   const onKeyDown = async (e) => {
@@ -115,9 +115,10 @@ function KeyPicker({ label, help, value, taken, onChange }) {
     onChange(key)
   }
   return (
-    <Row label={label} help={error ? <span className="neg" role="status">{error}</span> : help}>
-      <button type="button" className="btn key" onClick={() => { setListening(true); setError('') }} onBlur={() => setListening(false)} onKeyDown={onKeyDown}>{listening ? t('ov.key.press') : value.label}</button>
-    </Row>
+    <>
+      <button type="button" className="btn key" title={label} aria-label={`${label}: ${value.label}`} onClick={() => { setListening(true); setError('') }} onBlur={() => setListening(false)} onKeyDown={onKeyDown}>{listening ? t('ov.key.press') : <>{value.label} <span aria-hidden="true">✎</span></>}</button>
+      {error && <p className="neg" role="status">{error}</p>}
+    </>
   )
 }
 
@@ -167,13 +168,23 @@ export default function OverlaySettings({ overlay }) {
   }, [overlay, other, items, sim])
 
   return <>
-    <Switch label={t('ov.on')} help={t('ov.on.help')} checked={overlay.on} onChange={(on) => set({ on })} />
+    <Switch label={t('ov.on')} help={`${t('ov.on.help')} ${t('ov.on.keys', { small: overlay.small.key.label, full: overlay.full.key.label })}`} checked={overlay.on} onChange={(on) => set({ on })} />
 
     <div className="hud">
+      <div className="ov-cards" role="group" aria-label={t('ov.which')}>
+        {LAYERS.map((l) => (
+          <div key={l} className={l === layer ? 'ov-card active' : 'ov-card'}>
+            <div className="ov-card-head">
+              <b>{t(`ov.${l}`)}</b>
+              <KeyPicker label={t('ov.key')} value={overlay[l].key} taken={overlay[LAYERS.find((o) => o !== l)].key} onChange={(k) => set({ [l]: { ...overlay[l], key: k } })} />
+            </div>
+            <p>{[...new Set(overlay[l].items.map((i) => t(`ov.type.${i.type}`)))].join(', ') || t('ov.nothing')} · {t(`ov.when.${overlay[l].when}`)}</p>
+            <button type="button" className="ov-edit" aria-pressed={l === layer} aria-label={t(`ov.edit.${l}`)} onClick={() => { setLayer(l); setSelected(null); setSim(null) }}>{t(l === layer ? 'ov.editing' : 'ov.edit')}</button>
+          </div>
+        ))}
+      </div>
       <div className="hud-bar">
-        <div className="tabs" role="group" aria-label={t('ov.which')}>
-          {LAYERS.map((l) => <button key={l} type="button" className={l === layer ? 'tab active' : 'tab'} aria-pressed={l === layer} onClick={() => { setLayer(l); setSelected(null); setSim(null) }}>{t(`ov.${l}`)}</button>)}
-        </div>
+        <div><div className="set-label">{t(`ov.edit.${layer}`)}</div><p>{t(items.length ? 'ov.hint' : 'ov.empty')}</p></div>
         <button type="button" className="btn" disabled={!!sim} onClick={() => { setSelected(null); setSim('play') }}>{t(sim ? `ov.sim.${sim}` : 'ov.sim')}</button>
       </div>
       <div ref={stage} className={sim ? 'hud-stage sim' : 'hud-stage'} onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}>
@@ -183,7 +194,7 @@ export default function OverlaySettings({ overlay }) {
         ))}
       </div>
       <div className="hud-panel">
-        {selected ? <>
+        {selected && <>
           <div className="hud-bar">
             <b>{t(`ov.type.${selected.type}`)}</b>
             <button type="button" className="btn" onClick={() => remove(selected.id)}>{t('ov.remove')}</button>
@@ -205,7 +216,7 @@ export default function OverlaySettings({ overlay }) {
             <Range label={t('ov.size')} min={MIN_SIZE} max={MAX_SIZE} step={0.05} value={selected.size} onChange={(size) => change(selected.id)({ size })} />
             <Range label={t('ov.bg')} min={0} max={1} step={0.05} value={selected.bg} onChange={(bg) => change(selected.id)({ bg })} />
           </div>
-        </> : <p>{t(items.length ? 'ov.hint' : 'ov.empty')}</p>}
+        </>}
         <div className="hud-add">
           <span>{t('ov.add')}</span>
           {Object.keys(FIELDS).map((type) => <button key={type} type="button" className="btn" onClick={() => add(type)}>{t(`ov.type.${type}`)}</button>)}
@@ -214,7 +225,6 @@ export default function OverlaySettings({ overlay }) {
     </div>
 
     <Choice label={t('ov.when')} help={t(`ov.when.${when}.help`, { key: key.label })} value={when} onChange={(v) => { if (v === 'always' && when !== v && !window.confirm(t('ov.when.always.confirm'))) return; setLayerTo({ when: v }) }} options={WHEN.map((w) => [w, t(`ov.when.${w}`)])} />
-    <KeyPicker key={layer} label={t('ov.key')} help={t(`ov.key.${layer}`)} value={key} taken={overlay[other].key} onChange={(k) => setLayerTo({ key: k })} />
     <Switch label={t('ov.menus')} help={t('ov.menus.help')} checked={overlay.inMenus} onChange={(inMenus) => set({ inMenus })} />
     <Row label={t('ov.reset')} help={t(`ov.reset.${layer}`)}>
       <button type="button" className="btn" onClick={() => { if (window.confirm(t('ov.reset.confirm'))) { setLayerTo({ items: DEFAULT_OVERLAY[layer].items }); setSelected(null) } }}>{t('ov.reset.do')}</button>

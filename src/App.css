@@ -197,6 +197,7 @@ button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent
 
 /* --- Settings --- */
 .settings { display: grid; grid-template-columns: 200px minmax(0, 640px); gap: 32px; justify-content: center; padding-top: 12px; }
+.settings.wide { grid-template-columns: 200px minmax(0, 1fr); }
 .set-nav { display: flex; flex-direction: column; gap: 2px; align-self: start; position: sticky; top: 16px; }
 .set-nav button { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; text-align: left; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
 .set-nav button:hover { color: var(--text); }
@@ -239,16 +240,28 @@ label.set-row { cursor: pointer; }
 }
 
 /* --- Overlay editor --- */
-.settings.wide { grid-template-columns: 200px minmax(0, 1fr); }
-.hud { display: grid; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+.hud { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
 .hud-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Una tarjeta por overlay. Toda la tarjeta es el botón de editar, menos el atajo. */
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; }
+.ov-card { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ov-card:hover { border-color: var(--muted); }
+.ov-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ov-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.ov-card-head .btn { position: relative; z-index: 1; }
+.ov-card-head p { flex-basis: 100%; }
+.ov-edit { justify-self: start; border: 0; padding: 4px 0 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ov-edit::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+.ov-edit:focus-visible { outline: none; }
+.ov-edit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hud-stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #26331f url(/hud.webp) center / cover; user-select: none; }
 .hud-item { position: absolute; cursor: move; touch-action: none; }
 .hud-item canvas { display: block; }
 .hud-item.dim { pointer-events: none; opacity: 0.45; }
 .sim .hud-item.dim { opacity: 1; }
-.hud-item:not(.dim):hover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); }
-.hud-item.selected { box-shadow: 0 0 0 2px var(--accent); outline: none; }
+.hud-item:not(.dim) { outline: 2px dashed rgba(255, 255, 255, 0.75); }
+.hud-item:not(.dim):hover { outline-color: #fff; }
+.hud-item.selected:not(.dim) { box-shadow: 0 0 0 2px var(--accent); outline: none; }
 .hud-grip { position: absolute; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); border: 2px solid #04201c; touch-action: none; }
 .hud-grip.right { right: -7px; } .hud-grip.left { left: -7px; }
 .hud-grip.bottom { bottom: -7px; } .hud-grip.top { top: -7px; }
@@ -265,7 +278,7 @@ label.set-row { cursor: pointer; }
 .hud-range output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .hud-add { justify-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .hud-add span { margin-right: 4px; color: var(--muted); }
-.btn.key { min-width: 120px; font-variant-numeric: tabular-nums; }
+.btn.key { gap: 6px; min-width: 120px; font-variant-numeric: tabular-nums; }
 
 /* --- History --- */
 .history-page { display: grid; gap: 14px; max-width: 1080px; margin: 0 auto; --time: #0fa292; }
