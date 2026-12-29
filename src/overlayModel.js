@@ -38,5 +38,5 @@ export const DEFAULT_OVERLAY = {
 export const OVERLAY_TEXTS = [
   'card.bot', 'card.noProfile', 'card.score', 'card.shotsLabel', 'card.unranked',
   'feed.demolish', 'feed.epicsave', 'feed.goal', 'feed.goalAssist', 'feed.hattrick', 'feed.mvp', 'feed.playmaker', 'feed.save', 'feed.savior',
-  'ov.accuracy', 'prof.goals', 'prof.wins', 'result.L', 'result.W', 'session.streak', 'stat.assists', 'stat.goals', 'stat.saves',
+  'ov.accuracy', 'prof.goals', 'prof.wins', 'result.L', 'result.W', 'session.pending', 'session.streak', 'stat.assists', 'stat.goals', 'stat.saves',
 ]

@@ -152,7 +152,7 @@ impl Live {
     if let (Some(patch), Some(channel)) = (patch, &sink) && !patch.is_empty() && channel.send(patch).is_err() {
       *sink = None;
     }
-    if let Some(elements) = core.take_overlay() {
+    if let Some(elements) = core.take_overlay(now_ms()) {
       (self.show)(elements);
     }
   }

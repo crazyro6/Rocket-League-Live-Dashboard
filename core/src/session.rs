@@ -135,6 +135,11 @@ impl Session {
     self.history.insert(0, m);
   }
 
+  // El MMR que se sabe de ese modo es de antes de su última partida.
+  pub fn mmr_is_old(&self, playlist: i64, at: i64) -> bool {
+    self.history.iter().find(|m| m.playlist_id == Some(playlist)).is_some_and(|m| m.awaits_mmr(at))
+  }
+
   // Lectura del MMR de un modo a la hora `at`; si cambia, se le apunta a su partida.
   // active: es el modo que se juega. Devuelve si hay algo que guardar.
   pub fn read_mmr(&mut self, playlist: i64, mmr: i64, at: i64, active: bool) -> bool {

@@ -271,8 +271,8 @@ impl Game {
   }
   // Los elementos que se ven.
   fn seen(&mut self) -> Vec<String> {
-    self.core.take_overlay();
-    self.core.overlay_elements().into_iter().map(|e| e.id).collect()
+    self.core.take_overlay(self.now);
+    self.core.overlay_elements(self.now).into_iter().map(|e| e.id).collect()
   }
 }
 
@@ -288,10 +288,10 @@ fn the_overlay_comes_out_with_goals_and_its_shortcut() {
   g.core.overlay_key(0); // sacado a mano, se queda
   g.core.overlay_key(1);
   assert_eq!(g.event("GoalScored", json!({})).event("RoundStarted", json!({})).seen(), ["session", "score", "players"]);
-  assert!(g.core.take_overlay().is_none()); // nada nuevo que pintar
+  assert!(g.core.take_overlay(g.now).is_none()); // nada nuevo que pintar
   g.core.overlay_key(0);
   g.core.overlay_key(1);
-  assert_eq!(g.core.take_overlay(), Some(vec![]));
+  assert_eq!(g.core.take_overlay(g.now), Some(vec![]));
   g.overlay("always", "key", false);
   assert_eq!(g.seen(), ["session"]);
   g.core.set_overlay(None, Default::default());
@@ -348,7 +348,7 @@ fn players_in_the_overlay() {
   g.core.lookups.profiles = [("Epic|mia|0".into(), Some(profile)), ("Epic|leo|0".into(), None)].into();
   g.core.read_state();
   g.core.act(Action::Pick { number: g.core.game.view().number, playlist: Some(10) }, g.now).unwrap(); // elegido a mano en el panel
-  let shown: Vec<_> = g.core.take_overlay().unwrap().into_iter().map(|e| match e.model {
+  let shown: Vec<_> = g.core.take_overlay(g.now).unwrap().into_iter().map(|e| match e.model {
     overlay::Model::Players { columns, rows } => (columns, rows),
     other => panic!("{other:?}"),
   }).collect();
@@ -361,6 +361,35 @@ fn players_in_the_overlay() {
   assert_eq!(rows.iter().map(|r| r.boost).collect::<Vec<_>>(), [Some(40), None, None, None]);
   assert_eq!(rows[1..].iter().map(|r| r.sub.as_str()).collect::<Vec<_>>(), ["…", "noProfile", "bot"]);
   assert!(rows.iter().all(|r| r.cells.len() == columns.len()));
+}
+
+#[test]
+fn an_old_mmr_says_so_until_the_new_one_comes() {
+  let mut g = Game::new();
+  let items = json!([item("players", "all", &["mmr"]), item("session", "me", &["mmr"])]);
+  g.core.set_overlay(overlay("key", "always", true, items), Default::default());
+  g.start().wait(MIN, true);
+  // (el tuyo en la tabla, el de otro, el del panel de la sesión)
+  let old = |g: &Game| {
+    let models: Vec<_> = g.core.overlay_elements(g.now).into_iter().map(|e| e.model).collect();
+    let [overlay::Model::Players { rows, .. }, overlay::Model::Session(panel)] = &models[..] else { panic!("{models:?}") };
+    let row = |name: &str| rows.iter().find(|r| r.name == name).unwrap().mmr_is_old;
+    assert_eq!(panel.label.contains("session.pending"), panel.mmr_is_old);
+    (row("mia"), row("ana"), panel.mmr_is_old)
+  };
+  assert_eq!(old(&g), (false, false, false));
+  g.state(&FOUR, 2, 1).event("MatchEnded", json!({ "WinnerTeamNum": 0 })).event("MatchDestroyed", json!({}));
+  assert_eq!(old(&g), (true, false, true));
+  g.wait(MIN, true);
+  assert_eq!(old(&g), (true, false, true)); // se ha mirado, y aún no había cambiado
+  g.mmr = 1009;
+  g.wait(MIN, true);
+  assert_eq!(old(&g), (false, false, false));
+  // Una casual no lo cambia nunca: deja de avisar.
+  g.start().state(&FOUR, 2, 1).event("MatchEnded", json!({ "WinnerTeamNum": 0 })).event("MatchDestroyed", json!({}));
+  assert_eq!(old(&g), (true, false, true));
+  g.wait(10 * MIN, true);
+  assert_eq!(old(&g), (false, false, false));
 }
 
 // Cada letra ocupa medio cuerpo.
