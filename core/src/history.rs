@@ -1,8 +1,9 @@
 // Historial de sesiones, terminadas y en curso, de la más antigua a la más nueva. Va en
-// sessions.json, y la copia de seguridad lleva lo mismo más los favoritos.
+// sessions.json, y la copia de seguridad lleva lo mismo más los favoritos y los
+// ajustes de la ventana, que aquí no se miran (src/backup.js).
 use crate::session::{Match, Session, Track, num};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,8 +29,12 @@ pub struct Favorite {
 
 impl Favorite {
   fn is_valid(&self) -> bool {
-    let account = self.primary_id.strip_prefix("Epic|").and_then(|rest| rest.strip_suffix("|0"));
-    account.is_some_and(|id| (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+    // "Epic|abc-1_2|0", o de otra plataforma quien no tiene cuenta de Epic enlazada.
+    let parts: Vec<&str> = self.primary_id.split('|').collect();
+    let [platform, id, n] = parts[..] else { return false };
+    (2..=12).contains(&platform.len()) && platform.bytes().all(|b| b.is_ascii_alphanumeric())
+      && (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+      && (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit())
       && (1..=64).contains(&self.name.encode_utf16().count())
   }
 }
@@ -40,6 +45,16 @@ struct File {
   sessions: Vec<Record>,
   #[serde(default)] // hasta la 0.5.0, las copias iban sin favoritos
   favorites: Vec<Favorite>,
+  #[serde(default)] // hasta la 0.6.0, sin ajustes
+  settings: Value,
+}
+
+// Lo que ha entrado de una copia: cuántas sesiones, y lo que le toca poner a la ventana.
+#[derive(Debug, PartialEq)]
+pub struct Imported {
+  pub added: usize,
+  pub favorites: Vec<Favorite>,
+  pub settings: Value,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -99,14 +114,14 @@ impl History {
   }
 
   // --- Copia de seguridad ---
-  pub fn export(&self, favorites: &[Favorite], now: i64) -> String {
-    let backup = json!({ "app": "rl-match-pulse", "version": 1, "exportedAt": now, "sessions": self.sessions, "favorites": favorites });
+  pub fn export(&self, favorites: &[Favorite], settings: &Value, now: i64) -> String {
+    let backup = json!({ "app": "rl-match-pulse", "version": 1, "exportedAt": now, "sessions": self.sessions, "favorites": favorites, "settings": settings });
     serde_json::to_string_pretty(&backup).unwrap_or_default()
   }
 
   // Suma lo que falte; de una sesión que ya está, se queda la que tenga más partidas. Si algo
-  // del archivo no cuadra, no entra nada. -> cuántas han entrado, y los favoritos que trae.
-  pub fn import(&mut self, text: &str) -> Result<(usize, Vec<Favorite>), String> {
+  // del archivo no cuadra, no entra nada.
+  pub fn import(&mut self, text: &str) -> Result<Imported, String> {
     let file: File = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if file.version != 1 || file.sessions.iter().any(|s| s.matches.is_empty()) || !file.favorites.iter().all(Favorite::is_valid) {
       return Err("unknown format".into());
@@ -120,14 +135,13 @@ impl History {
       added += 1;
     }
     self.sort();
-    Ok((added, file.favorites))
+    Ok(Imported { added, favorites: file.favorites, settings: file.settings })
   }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
-  use serde_json::Value;
 
   fn game(id: &str) -> Value {
     json!({ "id": id, "startedAt": 1, "endedAt": 2, "blueScore": 3, "orangeScore": 1, "result": "W", "playlistId": 11, "stats": { "goals": 2, "assists": 0, "saves": 1, "shots": 4, "score": 500, "demos": 0, "mvps": 1 }, "mmrDelta": 9, "mmr": 1009 })
@@ -153,9 +167,10 @@ mod tests {
 
   #[test]
   fn a_backup_brings_everything_back_on_another_pc() {
-    let favorites = vec![Favorite { primary_id: "Epic|abc|0".into(), name: "Amigo".into() }];
+    let favorites = ["Epic|abc|0", "Steam|765|0"].map(|id| Favorite { primary_id: id.into(), name: "Amigo".into() }).to_vec();
+    let settings = json!({ "app": { "overlay": { "on": true } } });
     let mut other = History::load(Ok(None));
-    assert_eq!(other.import(&history().export(&favorites, 5)), Ok((1, favorites)));
+    assert_eq!(other.import(&history().export(&favorites, &settings, 5)), Ok(Imported { added: 1, favorites, settings }));
     assert_eq!(other.sessions, history().sessions);
     // Y el archivo es el de siempre.
     assert_eq!(serde_json::from_str::<Value>(&history().to_file()).unwrap(), json!({ "version": 1, "sessions": [session(20, &["a", "b"])] }));
@@ -165,9 +180,9 @@ mod tests {
   fn importing_adds_what_is_missing_and_never_deletes() {
     let mut h = history();
     let backup = file(json!([session(30, &["d"]), session(10, &["c"]), session(20, &["a"])]));
-    assert_eq!(h.import(&backup), Ok((2, vec![]))); // de antes de los favoritos
+    assert_eq!(h.import(&backup), Ok(Imported { added: 2, favorites: vec![], settings: Value::Null })); // de antes de los favoritos
     assert_eq!(ids(&h), [(10, 1), (20, 2), (30, 1)]); // la 20 tenía más partidas aquí
-    assert_eq!(h.import(&backup).unwrap().0, 0);
+    assert_eq!(h.import(&backup).unwrap().added, 0);
     assert!(h.is_saved("c") && !h.is_saved("z"));
     h.delete(20);
     assert_eq!(ids(&h), [(10, 1), (30, 1)]);

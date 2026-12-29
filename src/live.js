@@ -47,9 +47,9 @@ export const resetSession = (feed = false) => act({ do: 'reset', feed })
 export const deleteSession = (id) => act({ do: 'delete', id })
 // El modo que se mira en esa partida, para que el overlay enseñe el mismo; null, el detectado.
 export const pickPlaylist = (number, playlist) => act({ do: 'pick', number, playlist })
-// La copia de seguridad: del historial y, de paso, los favoritos (profile.js).
-export const exportBackup = (favorites) => act({ do: 'export', favorites })
-export const importBackup = (text) => act({ do: 'import', text }) // -> { added, favorites }
+// La copia de seguridad: el historial, los favoritos (profile.js) y los ajustes (backup.js).
+export const exportBackup = (favorites, settings) => act({ do: 'export', favorites, settings })
+export const importBackup = (text) => act({ do: 'import', text }) // -> { added, favorites, settings }
 
 // --- Quién eres ---
 // «Soy yo», elegido a mano: manda sobre lo que se detecte.
@@ -57,6 +57,7 @@ const CHOSEN_KEY = 'rl-me-primary-id'
 let chosen = ''
 try { if (!DEMO) chosen = localStorage.getItem(CHOSEN_KEY) || '' } catch { /* sin almacenamiento */ }
 export const pushLivePrefs = () => act({ do: 'prefs', me: chosen, idleHours: getSettings().idleHours })
+export const getChosenMe = () => chosen
 export function chooseMe(primaryId) {
   if (!primaryId) return
   chosen = primaryId

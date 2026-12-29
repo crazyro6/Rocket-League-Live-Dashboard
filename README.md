@@ -27,7 +27,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 **Historial**
 - Todas tus partidas, agrupadas en sesiones, con gráficas de MMR y tiempo jugado por periodo y modo.
 - Una sesión termina tras 2 horas sin jugar (se puede cambiar) o al pulsar **Nueva**.
-- En **Ajustes → Sesión** se exporta e importa todo, favoritos incluidos, para cambiar de PC.
+- En **Ajustes → General** se exporta e importa todo, con favoritos, ajustes y overlays, para cambiar de PC.
 
 **Overlay**
 - Tus datos por encima del juego: uno pequeño y uno completo, que salen con cada gol y se van al
@@ -169,6 +169,7 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
   - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
   - `overlayModel.js`: lo que se puede elegir del overlay. El editor de los ajustes enseña lo que
     pinta Rust, así que se ve igual que en el juego.
+  - `backup.js`: qué ajustes van en la copia de seguridad, y ponerlos al importarla.
   - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
 - **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
 - **`server/`**: el servidor de rangos, también en Rust.

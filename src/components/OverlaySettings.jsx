@@ -2,14 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from '../i18n'
 import { setSetting } from '../settings'
-import { DEFAULT_OVERLAY, FIELDS, LAYERS, WHEN, WHO, newItem } from '../overlayModel'
+import { DEFAULT_OVERLAY, FIELDS, LAYERS, MAX_SIZE, MIN_SIZE, WHEN, WHO, newItem } from '../overlayModel'
 import { Choice, Row, Switch } from './SettingRows'
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 // Se pega a los bordes y al centro al pasar cerca. `room`: lo que puede recorrer, en píxeles.
 const snap = (v, room) => [0, 0.5, 1].find((edge) => Math.abs(v - edge) * room < 8) ?? clamp(v, 0, 1)
-const MIN_SIZE = 0.5
-const MAX_SIZE = 3
 
 function Element({ item, stageH, dim, selected, onSelect, onChange, onRemove }) {
   const [draft, setDraft] = useState(null) // mientras se arrastra

@@ -42,18 +42,19 @@ export function addFavorites(list) {
 const DEMO_PLAYER = { primaryId: 'demo', name: 'RocketFan' }
 export const currentPlayer = () => (DEMO ? DEMO_PLAYER : chosen || getMe())
 
-function choose(player) {
+export const getChosenPlayer = () => chosen
+export function setChosenPlayer(player) {
   chosen = player
   try { player ? localStorage.setItem(KEY, JSON.stringify(player)) : localStorage.removeItem(KEY) } catch { /* lleno */ }
   notify()
 }
-export const forgetPlayer = () => choose(null)
+export const forgetPlayer = () => setChosenPlayer(null)
 
 // Busca ese nombre y, si existe, se queda. Rechaza con .status 404 si no hay nadie.
 export async function choosePlayer(platform, name) {
   const data = await lookupProfile({ platform, name })
   loaded = { id: data.playerId, at: Date.now(), data }
-  choose({ primaryId: data.playerId, name, platform })
+  setChosenPlayer({ primaryId: data.playerId, name, platform })
 }
 
 // -> { at, data } del jugador, de hace menos de 5 min; force para pedirlo otra vez.
