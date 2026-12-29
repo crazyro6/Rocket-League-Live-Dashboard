@@ -5,6 +5,27 @@ import { useSyncExternalStore } from 'react'
 const DICT = {
   en: {
     'lang.label': 'Language',
+    'wel.next': 'Next', 'wel.back': 'Back', 'wel.later': 'Do it later', 'wel.start': 'Start', 'wel.skip': 'Skip guide', 'wel.step': '{n} of {total}', 'wel.copy': 'Copy', 'wel.copied': 'Copied',
+    'wel.game': 'Connect the game',
+    'wel.game.help': 'Rocket League can send the app what happens in your match, but it comes turned off. You only do this once.',
+    'wel.game.1': 'With Rocket League closed, open this file in the folder where the game is installed:',
+    'wel.game.where': 'Where is that folder?',
+    'wel.game.epic': 'Epic: in your library, click the three dots on Rocket League, then Manage, and the folder icon next to Installation.',
+    'wel.game.steam': 'Steam: right-click Rocket League, then Manage → Browse local files.',
+    'wel.game.2': 'Set these two lines and save:',
+    'wel.game.3': 'Open the game and join a match. The app connects by itself, and you will see it here:',
+    'wel.game.on': 'Connected to the game', 'wel.game.off': 'Waiting for the game…',
+    'wel.game.fail': 'It does not connect?',
+    'wel.game.user': 'The game may have made its own copy of the file. Close the game, look for this one in your Documents folder and set the same two lines:',
+    'wel.player.help': 'Enter your name to see your ranks and stats now. If you skip this, the app will find out in your first match. If you play on Switch, use your Epic name.',
+    'wel.tour': 'How to use it',
+    'wel.tour.help': 'Leave the app on your other screen while you play. In a match you will see a card like this for each player:',
+    'wel.tour.match': 'The live score, everyone’s rank and the MMR you win or lose.',
+    'wel.tour.profile': 'Your ranks and stats, and those of any player you look up.',
+    'wel.tour.history': 'All your matches, with charts of your MMR and the time you play.',
+    'wel.tour.overlay': 'Only one screen? Show your data on top of the game. Turn it on in Settings → Overlay.',
+    'wel.tour.trayTitle': 'When you close it', 'wel.tour.tray': 'It stays next to the clock, recording your matches. To quit, right-click its icon.',
+    'set.welcome': 'Getting started guide', 'set.welcome.help': 'The steps from the first time: connecting the game and what each tab does.', 'set.welcome.do': 'Open',
     'conn.live': 'Live', 'conn.connected': 'Connected', 'conn.connecting': 'Connecting',
     'tabs.label': 'Rank playlist', 'tabs.detected': 'Detected from this match',
     'notice.limited': 'The rank server is not answering and tracker.gg is limiting this PC, so ranks may be missing or stale. Retrying automatically (about {mins} min).',
@@ -230,6 +251,27 @@ const DICT = {
   },
   es: {
     'lang.label': 'Idioma',
+    'wel.next': 'Siguiente', 'wel.back': 'Atrás', 'wel.later': 'Lo haré luego', 'wel.start': 'Empezar', 'wel.skip': 'Saltar la guía', 'wel.step': '{n} de {total}', 'wel.copy': 'Copiar', 'wel.copied': 'Copiado',
+    'wel.game': 'Conecta el juego',
+    'wel.game.help': 'Rocket League puede enviar a la app lo que pasa en tu partida, pero viene desactivado. Solo hay que hacerlo una vez.',
+    'wel.game.1': 'Con Rocket League cerrado, abre este archivo de la carpeta donde tienes instalado el juego:',
+    'wel.game.where': '¿Dónde está esa carpeta?',
+    'wel.game.epic': 'Epic: en tu biblioteca, pulsa los tres puntos de Rocket League, luego Administrar y el icono de carpeta junto a Instalación.',
+    'wel.game.steam': 'Steam: clic derecho en Rocket League y Administrar → Ver archivos locales.',
+    'wel.game.2': 'Deja así estas dos líneas y guarda:',
+    'wel.game.3': 'Abre el juego y entra en una partida. La app se conecta sola, y lo verás aquí:',
+    'wel.game.on': 'Conectada con el juego', 'wel.game.off': 'Esperando al juego…',
+    'wel.game.fail': '¿No se conecta?',
+    'wel.game.user': 'Puede que el juego haya creado su propia copia del archivo. Cierra el juego, busca este otro en tu carpeta Documentos y deja las mismas dos líneas:',
+    'wel.player.help': 'Escribe tu nombre para ver ya tus rangos y estadísticas. Si te lo saltas, la app lo averiguará en tu primera partida. Si juegas en Switch, usa tu nombre de Epic.',
+    'wel.tour': 'Cómo se usa',
+    'wel.tour.help': 'Deja la app en la otra pantalla mientras juegas. En la partida verás una tarjeta como esta de cada jugador:',
+    'wel.tour.match': 'El marcador en directo, el rango de todos y el MMR que ganas o pierdes.',
+    'wel.tour.profile': 'Tus rangos y estadísticas, y los de cualquier jugador que busques.',
+    'wel.tour.history': 'Todas tus partidas, con gráficas de tu MMR y del tiempo que juegas.',
+    'wel.tour.overlay': '¿Solo tienes una pantalla? Pon tus datos encima del juego. Se activa en Ajustes → Overlay.',
+    'wel.tour.trayTitle': 'Al cerrarla', 'wel.tour.tray': 'Se queda junto al reloj, apuntando tus partidas. Para salir del todo, clic derecho en su icono.',
+    'set.welcome': 'Guía de inicio', 'set.welcome.help': 'Los pasos de la primera vez: conectar el juego y qué hay en cada pestaña.', 'set.welcome.do': 'Abrir',
     'conn.live': 'En vivo', 'conn.connected': 'Conectado', 'conn.connecting': 'Conectando',
     'tabs.label': 'Lista de rango', 'tabs.detected': 'Detectada en esta partida',
     'notice.limited': 'El servidor de rangos no responde y tracker.gg está limitando a este PC, así que puede que falten rangos o estén desactualizados. Reintentando solo (unos {mins} min).',
@@ -455,6 +497,7 @@ const DICT = {
   },
 }
 
+export const LANGS = [['es', 'Español'], ['en', 'English']]
 const KEY = 'rl-lang'
 const detect = () => {
   try {
@@ -470,10 +513,12 @@ document.documentElement.lang = lang
 
 export const getLang = () => lang
 export function setLang(next) {
-  if (!(next in DICT) || next === lang) return
+  if (!(next in DICT)) return
+  // Aunque sea el que ya había: elegido, deja de depender del idioma de Windows.
+  try { localStorage.setItem(KEY, next) } catch { /* ignore */ }
+  if (next === lang) return
   lang = next
   document.documentElement.lang = next
-  try { localStorage.setItem(KEY, next) } catch { /* ignore */ }
   subs.forEach((f) => f())
 }
 // Call in a component so it re-renders when the language changes.

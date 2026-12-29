@@ -3,9 +3,10 @@ import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { t, getLang, setLang } from '../i18n'
+import { LANGS, t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
+import { openWelcome } from '../welcome'
 import { exportBackup, importBackup, useSessions } from '../sessions'
 import { KOFI_URL, REPO_URL, checkForUpdate } from '../updates'
 import { addFavorites, forgetPlayer, useChosenPlayer, useFavorites } from '../profile'
@@ -175,7 +176,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
         </div>
 
         {section === 'general' && <>
-          <Choice label={t('lang.label')} value={getLang()} options={[['es', 'Español'], ['en', 'English']]} onChange={setLang} />
+          <Choice label={t('lang.label')} value={getLang()} options={LANGS} onChange={setLang} />
           <Autostart />
           <Switch {...toggle('closeToTray')} />
           <Switch {...toggle('alwaysOnTop')} />
@@ -225,6 +226,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
         {section === 'about' && <>
           <div className="set-about"><img src="/logo.svg" alt="" width="56" height="56" /><div><div className="set-label">RL Match Pulse</div><p>{version && t('set.version', { v: version })}</p></div></div>
           {!DEMO && <Updates />}
+          {!DEMO && <Row label={t('set.welcome')} help={t('set.welcome.help')}><button type="button" className="btn" onClick={openWelcome}>{t('set.welcome.do')}</button></Row>}
           <Row label={t('set.demo')} help={t('set.demo.help')}><a className="btn" href="?demo">{t('wait.demo')}</a></Row>
           <Row label={t('set.code')}><a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></Row>
           <Row label={t('set.kofi')} help={t('set.kofi.help')}><a className="kofi" href={KOFI_URL} target="_blank" rel="noreferrer"><img src="/kofi.png" alt="" width="25" height="20" />{t('set.kofi.do')}</a></Row>
