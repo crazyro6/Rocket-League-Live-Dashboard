@@ -116,9 +116,11 @@ Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, R
 | Escondido | 232 | 1,4 ms |
 | A la vista | 219 | 8,5 ms |
 
-No depende de lo que se dibuje: con una ventana encima, Windows compone la imagen en vez de pasarla
-directa al monitor. Se libran los PC cuya gráfica y monitor admiten planos superpuestos (MPO; este
-no) y los overlays que se inyectan en el juego, como el de Overwolf. Este no se inyecta.
+Es el peor caso, no siempre pasa: con una ventana encima, Windows a veces compone la imagen en vez de
+pasarla directa al monitor. Lo decide él, y cambia de una vez que abres el juego a otra con el mismo
+overlay. No lo evita usar otro tipo de ventana (en capas, DirectComposition, opaca) ni añadir una
+transparente a pantalla completa: en 8 aperturas costó 19 de 32 veces sin ella y 15 de 32 con ella.
+Lo único seguro es esconderlo mientras se juega, y por eso de serie solo sale con los goles.
 
 Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
 cifras al azar con ráfagas tan cortas.
