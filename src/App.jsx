@@ -15,6 +15,8 @@ import { useSettings, pushPrefs } from './settings'
 import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } from './session'
 import { loaded, saved } from './sessions'
 import { checkOnOpen, useUpdate } from './updates'
+import { closeWelcome, useWelcomeStep } from './welcome'
+import Welcome from './components/Welcome'
 import UpdateNotice from './components/UpdateNotice'
 import { lookupRanks, rememberMe } from './ranks'
 import { isBotId } from './match'
@@ -73,6 +75,7 @@ function App() {
   const [primeError, setPrimeError] = useState('') // why Prime refused us ('' = fine)
   const settings = useSettings()
   const update = useUpdate()
+  const welcomeStep = useWelcomeStep()
   useEffect(() => { if (!DEMO) checkOnOpen() }, [])
   useEffect(() => {
     pushPrefs()
@@ -669,6 +672,18 @@ function App() {
 
   const setupLink = <a href={t('setup.url')} target="_blank" rel="noreferrer">{t('setup.link')}</a>
   const connLabel = t(connected ? (matchData ? 'conn.live' : 'conn.connected') : 'conn.connecting')
+
+  if (welcomeStep) {
+    return (
+      <div className="app">
+        <header className="topbar welcome-top">
+          <h1 className="brand"><img src="/logo.svg" alt="" width="26" height="26" />RL Match <b>Pulse</b></h1>
+          {welcomeStep !== 'lang' && <button type="button" className="btn" onClick={() => { setView('match'); closeWelcome() }}>{t('wel.skip')}</button>}
+        </header>
+        <Welcome step={welcomeStep} lang={lang} connected={connected} port={settings.statsPort} />
+      </div>
+    )
+  }
 
   return (
     <div className="app" style={{ '--boost': BOOST_MOTION[settings.refresh] }}>

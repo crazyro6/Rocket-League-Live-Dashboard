@@ -64,6 +64,9 @@ Necesita Windows 10 u 11.
 
 3. Abre el juego y entra en una partida. La app se conecta sola.
 
+La primera vez, la app pregunta el idioma y guía por estos pasos. Para volver a verlos:
+**Ajustes → Acerca de → Guía de inicio**.
+
 Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
 
 ### Si algo no va
@@ -159,6 +162,7 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 - **`src/`**, todo lo demás:
   - `App.jsx` interpreta los mensajes del juego.
   - `session.js` lleva la sesión en curso, y `sessions.js` el historial y la copia de seguridad.
+  - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
   - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
   - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
     (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
