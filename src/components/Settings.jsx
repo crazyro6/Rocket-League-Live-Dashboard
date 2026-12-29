@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { LANGS, t, getLang, setLang } from '../i18n'
-import { setSetting, pushPrefs } from '../settings'
+import { GAME_PORT, setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
 import { openWelcome } from '../welcome'
 import { exportBackup, importBackup, useLive } from '../live'
@@ -218,7 +218,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           <Port key={settings.statsPort} value={settings.statsPort} />
           <div className="set-row stack">
             <div><div className="set-label">{t('set.enable')}</div><p>{t('set.enable.help')}</p></div>
-            <pre>{'TAGame\\Config\\DefaultStatsAPI.ini\n\nPacketSendRate=30\nPort=' + settings.statsPort}</pre>
+            <pre>{'TAGame\\Config\\DefaultStatsAPI.ini\n\nPacketSendRate=30' + (settings.statsPort === GAME_PORT ? '' : `\nPort=${settings.statsPort}`)}</pre>
           </div>
           <div className="set-row stack"><div className="set-label">{t('wait.log')}</div><pre>{log.join('\n')}</pre></div>
         </>}

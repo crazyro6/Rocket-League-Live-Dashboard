@@ -55,12 +55,7 @@ Necesita Windows 10 u 11.
 1. Descarga el instalador y ábrelo. No está firmado, así que Windows avisará: **Más información →
    Ejecutar de todas formas**.
 2. Con Rocket League cerrado, edita `TAGame\Config\DefaultStatsAPI.ini` en la carpeta donde está
-   instalado el juego y deja estas dos líneas así:
-
-   ```ini
-   Port=49123
-   PacketSendRate=30
-   ```
+   instalado el juego y cambia `PacketSendRate=0` por `PacketSendRate=30`. Lo demás déjalo como está.
 
 3. Abre el juego y entra en una partida. La app se conecta sola.
 
@@ -73,7 +68,7 @@ Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
 
 | Qué pasa | Qué hacer |
 |---|---|
-| No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que tenga los mismos valores. |
+| No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que ahí también ponga `PacketSendRate=30`, y que `Port` sea el mismo que en **Ajustes → Conexión con el juego** (49123). |
 | Un jugador sale «Sin datos de rango» | Prime no lo encuentra. En Switch es lo normal. |
 | La app cree que eres otro jugador | Pulsa **Soy yo** en tu tarjeta. Se queda guardado. |
 | El cambio de MMR sale como `…` | El juego tarda alrededor de un minuto en actualizarlo. |

@@ -5,6 +5,7 @@ import { EXAMPLE_PROFILE } from '../demo'
 import { useChosenPlayer } from '../profile'
 import { PlayerForm } from './Profile'
 import PlayerCard from './PlayerCard'
+import { GAME_PORT } from '../settings'
 
 const GAME_FILE = 'TAGame\\Config\\DefaultStatsAPI.ini'
 const USER_FILE = 'My Games\\Rocket League\\TAGame\\Config\\TAStatsAPI.ini'
@@ -27,6 +28,9 @@ function Copy({ text }) {
   )
 }
 
+// Sin botón de copiar: la línea ya está en el archivo, y pegada quedaría repetida.
+const Line = ({ children }) => <div className="wcode"><pre translate="no">{children}</pre></div>
+
 // En los dos idiomas: aún no se sabe cuál entiende quien lo lee.
 function Lang({ onNext }) {
   const pick = (lang) => { setLang(lang); onNext() }
@@ -48,7 +52,8 @@ function Game({ connected, port }) {
     <ol className="wsteps">
       <li><p>{t('wel.game.1')}</p><Copy text={GAME_FILE} />
         <details><summary>{t('wel.game.where')}</summary><p>{t('wel.game.epic')}</p><p>{t('wel.game.steam')}</p></details></li>
-      <li><p>{t('wel.game.2')}</p><Copy text={`PacketSendRate=30\nPort=${port}`} /></li>
+      <li><p>{t('wel.game.2')}</p><Line>PacketSendRate=30</Line>
+        {port !== GAME_PORT && <><p>{t('wel.game.port')}</p><Line>Port={port}</Line></>}</li>
       <li><p>{t('wel.game.3')}</p>
         <div role="status" className={`conn ${connected ? 'connected' : 'connecting'}`}><i />{t(connected ? 'wel.game.on' : 'wel.game.off')}</div>
         {!connected && <details><summary>{t('wel.game.fail')}</summary><p>{t('wel.game.user')}</p><Copy text={USER_FILE} /></details>}</li>

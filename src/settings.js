@@ -7,6 +7,7 @@ import { DEFAULT_OVERLAY } from './overlayModel.js'
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
 const KEY = 'rl-settings'
+export const GAME_PORT = 49123 // el que trae puesto el juego
 const DEFAULTS = {
   closeToTray: true,
   alwaysOnTop: false,
@@ -16,7 +17,7 @@ const DEFAULTS = {
   showFeed: true,
   showSession: true,
   idleHours: 2, // sin jugar, para dar la sesión por terminada; 0 = nunca
-  statsPort: 49123,
+  statsPort: GAME_PORT,
   overlay: DEFAULT_OVERLAY, // src/overlayModel.js
 }
 export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
