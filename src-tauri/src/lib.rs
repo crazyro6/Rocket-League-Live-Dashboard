@@ -12,7 +12,7 @@ use rl_core::demo::{Answer, Demo, Request};
 use rl_core::overlay::{Config, Item, Key, Texts};
 use rl_core::{Action, Patch};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -30,7 +30,8 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).un
 struct AppState {
   close_to_tray: AtomicBool,
   minimized: AtomicBool,
-  // Arrancó con Windows: la ventana solo se abre para leer los ajustes, sin enseñarse.
+  // Arrancó con Windows y sin prefs.json que valga: la ventana se abre solo para traer los
+  // ajustes, sin enseñarse, y se cierra.
   boot_hidden: AtomicBool,
   prime_token: Mutex<String>,
   demo: Mutex<Option<Demo>>,
@@ -41,7 +42,8 @@ struct TrayMenu {
   quit: MenuItem<Wry>,
 }
 
-// Lo que Rust necesita de los ajustes; el resto vive en src/settings.js.
+// Lo que Rust necesita de los ajustes; el resto vive en src/settings.js. Se guarda en prefs.json
+// para arrancar con Windows sin abrir la ventana, que es lo que más pesa.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Prefs {
@@ -56,21 +58,48 @@ struct Prefs {
   overlay_texts: Texts,
 }
 
-#[tauri::command]
-fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, live: State<'_, Live>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn prefs_file(app: &AppHandle) -> Option<PathBuf> {
+  Some(app.path().app_data_dir().ok()?.join("prefs.json"))
+}
+
+// Los de otra versión no valen: pueden faltarles textos u opciones.
+fn read_prefs(text: &str) -> Option<Prefs> {
+  let mut saved: Value = serde_json::from_str(text).ok()?;
+  if saved["version"] != VERSION {
+    return None;
+  }
+  serde_json::from_value(saved["prefs"].take()).ok()
+}
+
+fn apply_prefs(app: &AppHandle, prefs: Prefs) {
+  let (state, live, menu) = (app.state::<AppState>(), app.state::<Live>(), app.state::<TrayMenu>());
   let config = serde_json::from_value::<Option<Config>>(prefs.overlay).inspect_err(|e| eprintln!("overlay: {e}")).unwrap_or_default();
-  overlay.set_keys(config.as_ref().map(Config::keys));
+  app.state::<Overlay>().set_keys(config.as_ref().map(Config::keys));
   live.set_overlay(config, prefs.overlay_texts);
   live.interval_ms.store(prefs.interval_ms, Relaxed);
   live.port.store(prefs.port, Relaxed);
   state.close_to_tray.store(prefs.close_to_tray, Relaxed);
   *state.prime_token.lock().unwrap() = prefs.prime_token;
-  let _ = window.set_always_on_top(prefs.always_on_top);
+  if let Some(window) = app.get_webview_window("main") {
+    let _ = window.set_always_on_top(prefs.always_on_top);
+  }
   let _ = menu.open.set_text(prefs.tray_open);
   let _ = menu.quit.set_text(prefs.tray_quit);
-  if state.boot_hidden.swap(false, Relaxed) {
-    close_main(window.app_handle());
+}
+
+#[tauri::command]
+fn set_prefs(app: AppHandle, prefs: Value) -> Result<(), String> {
+  let text = json!({ "version": VERSION, "prefs": prefs }).to_string();
+  apply_prefs(&app, serde_json::from_value(prefs).map_err(|e| e.to_string())?);
+  if let Some(file) = prefs_file(&app) && std::fs::read_to_string(&file).ok().as_ref() != Some(&text) && let Err(e) = live::write_file(&file, &text) {
+    eprintln!("prefs.json: {e}");
   }
+  if app.state::<AppState>().boot_hidden.load(Relaxed) {
+    close_main(&app);
+  }
+  Ok(())
 }
 
 // La ventana pide cómo va todo y, desde ahí, lo que vaya cambiando. old: lo que guardaba ella
@@ -248,6 +277,12 @@ pub fn run() {
       std::fs::create_dir_all(&dir)?;
       let handle = app.handle().clone();
       app.manage(Live::new(dir, move |elements| handle.state::<Overlay>().show(elements)));
+      let hidden = std::env::args().any(|a| a == "--minimized");
+      let saved = if hidden { prefs_file(app.handle()).and_then(|file| read_prefs(&std::fs::read_to_string(file).ok()?)) } else { None };
+      let needs_window = saved.is_none();
+      if let Some(prefs) = saved {
+        apply_prefs(app.handle(), prefs);
+      }
       let in_background = |run: fn(&AppHandle)| {
         let app = app.handle().clone();
         std::thread::spawn(move || run(&app));
@@ -259,7 +294,9 @@ pub fn run() {
         let rank_icon = Rc::new(move |rank| assets.get(format!("ranks/{rank}.png")).map(|icon| icon.bytes));
         app.state::<Overlay>().run(rank_icon, |layer| app.state::<Live>().overlay_key(layer));
       });
-      open_main(app.handle(), !std::env::args().any(|a| a == "--minimized"));
+      if needs_window {
+        open_main(app.handle(), !hidden);
+      }
       Ok(())
     })
     .on_window_event(|window, event| {
@@ -285,9 +322,32 @@ pub fn run() {
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {
-      // Quedarse sin ventanas no es salir, si tiene que seguir en la bandeja.
-      if let RunEvent::ExitRequested { code: None, api, .. } = event && app.state::<AppState>().close_to_tray.load(Relaxed) {
-        api.prevent_exit();
+      // Quedarse sin ventanas no es salir, si tiene que seguir en la bandeja o si la que se ha
+      // cerrado era la que trae los ajustes al arrancar con Windows.
+      if let RunEvent::ExitRequested { code: None, api, .. } = event {
+        let state = app.state::<AppState>();
+        if state.close_to_tray.load(Relaxed) || state.boot_hidden.load(Relaxed) {
+          api.prevent_exit();
+        }
       }
     });
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn saved_prefs_are_only_used_by_the_version_that_wrote_them() {
+    let prefs = json!({
+      "intervalMs": 250, "port": 50123, "closeToTray": true, "alwaysOnTop": false, "trayOpen": "Abrir", "trayQuit": "Salir",
+      "primeToken": "", "overlay": null, "overlayTexts": { "result.W": "V" },
+    });
+    let saved = |version: &str| json!({ "version": version, "prefs": prefs }).to_string();
+    let read = read_prefs(&saved(VERSION)).unwrap();
+    assert_eq!((read.port, read.tray_open.as_str(), read.overlay_texts["result.W"].as_str()), (50123, "Abrir", "V"));
+    assert!(read_prefs(&saved("0.0.1")).is_none());
+    assert!(read_prefs("{roto").is_none());
+    assert!(read_prefs(&json!({ "version": VERSION, "prefs": {} }).to_string()).is_none());
+  }
 }
