@@ -193,6 +193,13 @@ La primera versión, una web local con Node, está en el historial, en el commit
 
 La app es gratis. Si te gusta, puedes [invitarme a un café en Ko-fi](https://ko-fi.com/roypara).
 
+## Licencia
+
+El código es [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo si mantienes el aviso de copyright.
+
+No entran en la licencia, porque son de otros: los iconos de rango (`public/ranks/`) y las imágenes del
+juego (`public/hud.webp` y las capturas), de Epic Games; y el botón de Ko-fi (`public/kofi.png`).
+
 ## Aviso legal
 
 App no oficial, sin relación con Psyonix ni Epic Games.
