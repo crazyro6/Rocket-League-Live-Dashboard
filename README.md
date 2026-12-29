@@ -1,224 +1,236 @@
 # RL Match Pulse
 
-Tu partida de Rocket League en la otra pantalla: marcador, rango de todos los jugadores y tu
-MMR, en directo. App gratis para Windows, en español e inglés.
+Your Rocket League match on your other screen: the score, every player's rank and your MMR, live.
+Free Windows app, in English and Spanish.
 
-**[Descargar](https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases/latest/download/RL-Match-Pulse-setup.exe)** ·
-[Web y demo](https://roypara.com/pulse/) · [English](https://roypara.com/en/pulse/) ·
-[Novedades](https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases)
+**[Download](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)** ·
+[Website and demo](https://roypara.com/en/pulse/) · [Español](https://roypara.com/pulse/) ·
+[Release notes](https://github.com/crazyro6/rl-match-pulse/releases)
 
-![Una partida 2v2 en directo](.github/capturas/partida.png)
+![A live 2v2 match](.github/capturas/partida.png)
 
-## Qué hace
+## What it does
 
-**Partida**
-- Marcador, tiempo y eventos (goles, paradas, demoliciones…) según pasan.
-- Rango, división y MMR de cada jugador en 1v1, 2v2 y 3v3, con sus totales de carrera.
-- Turbo de tu equipo. El del rival no se ve: el juego no lo envía mientras juegas.
-- Panel de la sesión: MMR ganado o perdido, balance, racha y medias.
+**Match**
+- Score, clock and events (goals, saves, demolitions…) as they happen.
+- Rank, division and MMR of every player in 1v1, 2v2 and 3v3, with their career totals.
+- Your team's boost. You can't see the other team's: the game doesn't send it while you play.
+- Session panel: MMR won or lost, record, streak and averages.
 
-**Perfil**
-- Totales de carrera y medias; rango, MMR, partidas de la temporada y racha en todos los modos;
-  recompensas de temporada, evolución de tu MMR y últimas partidas.
-- También el de cualquier otro jugador: búscalo por su nombre o pulsa **Perfil** en su tarjeta.
-  Guarda en favoritos a los que mires a menudo.
-- Tu jugador se detecta en las partidas. Se puede fijar otro en **Ajustes → Perfil**.
+**Profile**
+- Career totals and averages; rank, MMR, matches this season and streak in every mode; season
+  rewards, your MMR over time and your latest matches.
+- Any other player's too: look them up by name or click **Profile** on their card. Add the ones you
+  check often to your favourites.
+- The app detects which player you are from your matches. You can set a different one in
+  **Settings → Profile**.
 
-**Historial**
-- Todas tus partidas, agrupadas en sesiones, con gráficas de MMR y tiempo jugado por periodo y modo.
-- Una sesión termina tras 2 horas sin jugar (se puede cambiar) o al pulsar **Nueva**.
-- En **Ajustes → General** se exporta e importa todo, con favoritos, ajustes y overlays, para cambiar de PC.
+**History**
+- All your matches, grouped into sessions, with charts of your MMR and time played by period and mode.
+- A session ends after 2 hours without playing (you can change this) or when you click **New**.
+- **Settings → General** exports and imports everything, including favourites, settings and overlays,
+  so you can move to another PC.
 
 **Overlay**
-- Tus datos por encima del juego: uno pequeño y uno completo, que salen con cada gol y se van al
-  reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
-- Se pueden dejar siempre a la vista. Al activarlo, la app avisa de lo que cuesta y pide confirmarlo.
-- En los menús del juego también: tu sesión y los jugadores de la última partida. Se puede quitar.
-- En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
-  elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
-- Viene apagado. El juego tiene que estar en modo sin bordes.
-- Mientras se ve algo encima, el juego pierde algo de fluidez (cifras más abajo). Escondido, no.
+- Your data on top of the game: a small overlay and a full one, which show up on every goal and leave
+  when play resumes. Each has its own shortcut (**Alt + P** and **Alt + O**, both can be changed).
+- You can keep them on screen all the time. When you turn that on, the app tells you what it costs and
+  asks you to confirm.
+- They work in the game menus too, with your session and the players from your last match. You can turn
+  this off.
+- In **Settings → Overlay** you drag the elements into place over a screenshot of the game, and choose
+  what each one shows and about whom, its size and its background opacity.
+- It's off by default. The game has to be in borderless mode.
+- While something is showing on top, the game runs a little less smoothly (figures below). While it's
+  hidden, it doesn't.
 
-**En segundo plano**
-- Al cerrar la ventana sigue junto al reloj, apuntando tus partidas. Clic derecho en su icono y
-  **Salir** para cerrarla del todo.
-- Avisa cuando hay una versión nueva. Si pulsas **Actualizar**, la descarga, la instala y se vuelve a
-  abrir sola.
+**In the background**
+- When you close the window, the app stays next to the clock and keeps recording your matches. To quit,
+  right-click its icon and choose **Quit**.
+- It tells you when there is a new version. If you click **Update**, it downloads it, installs it and
+  reopens by itself.
 
-| Perfil | Historial |
+| Profile | History |
 |---|---|
-| ![Pestaña Perfil](.github/capturas/perfil.png) | ![Pestaña Historial](.github/capturas/historial.png) |
+| ![Profile tab](.github/capturas/perfil.png) | ![History tab](.github/capturas/historial.png) |
 
-## Instalar
+## Install
 
-Necesita Windows 10 u 11.
+You need Windows 10 or 11.
 
-1. Descarga el instalador y ábrelo. No está firmado, así que Windows avisará: **Más información →
-   Ejecutar de todas formas**.
-2. Con Rocket League cerrado, edita `TAGame\Config\DefaultStatsAPI.ini` en la carpeta donde está
-   instalado el juego y cambia `PacketSendRate=0` por `PacketSendRate=30`. Lo demás déjalo como está.
+1. Download the installer and open it. It isn't signed, so Windows will warn you: **More info → Run
+   anyway**.
+2. With Rocket League closed, edit `TAGame\Config\DefaultStatsAPI.ini` in the folder where the game is
+   installed and change `PacketSendRate=0` to `PacketSendRate=30`. Leave the rest as it is.
 
-3. Abre el juego y entra en una partida. La app se conecta sola.
+3. Open the game and join a match. The app connects by itself.
 
-La primera vez, la app pregunta el idioma y guía por estos pasos. Para volver a verlos:
-**Ajustes → Acerca de → Guía de inicio**.
+The first time, the app asks for your language and guides you through these steps. To see them again:
+**Settings → About → Getting started guide**.
 
-Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
+To see it without the game: **Settings → About → Demo mode**.
 
-### Si algo no va
+### If something doesn't work
 
-| Qué pasa | Qué hacer |
+| What happens | What to do |
 |---|---|
-| No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que ahí también ponga `PacketSendRate=30`, y que `Port` sea el mismo que en **Ajustes → Conexión con el juego** (49123). |
-| Un jugador sale «Sin datos de rango» | Prime no lo encuentra. En Switch es lo normal. |
-| La app cree que eres otro jugador | Pulsa **Soy yo** en tu tarjeta. Se queda guardado. |
-| Tu MMR sale en gris y con «Pendiente» | Aún no cuenta tu última partida: el juego tarda alrededor de un minuto en actualizarlo. Las casuales no lo cambian, y el aviso se quita solo a los 10 minutos. |
-| «Se detectó un ingreso duplicado» en el juego | Has puesto un token de Prime de la cuenta con la que juegas. Usa el de una secundaria, o quítalo. |
+| It doesn't connect, or the dashboard is choppy | The game keeps its own copy of the settings in `Documents\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. With the game closed, check that it also says `PacketSendRate=30` there, and that `Port` is the same as in **Settings → Game connection** (49123). |
+| A player shows “No rank data” | Prime can't find them. On Switch this is normal. |
+| The app thinks you are another player | Click **This is me** on your card. It remembers it. |
+| Your MMR is grey and says “Pending” | It doesn't count your last match yet: the game takes about a minute to update it. Casual matches don't change it, and the notice goes away by itself after 10 minutes. |
+| The game says a duplicate login was detected | You entered a Prime token from the account you play with. Use one from a secondary account, or remove it. |
 
-## Rangos y privacidad
+## Ranks and privacy
 
-La partida se lee de la **Stats API**, los datos que el propio juego ofrece en tu PC. No trae
-rangos: esos salen de [Prime](https://prime.rocketplanet.gg).
+The match is read from the **Stats API**, the data the game itself provides on your PC. It doesn't
+include ranks: those come from [Prime](https://prime.rocketplanet.gg).
 
 ```
-App → roypara.com/api/rank → servidor propio → Prime
+App → roypara.com/api/rank → own server → Prime
 ```
 
-- No hace falta cuenta ni configurar nada.
-- Se envían el nombre y el identificador de los jugadores de la partida, tú incluido, y los que
-  busques. El servidor no deja registro de a quién se busca. El código está en [`server/`](server/README.md).
-- Si el servidor no responde, los rangos de la partida se piden a tracker.gg, que bloquea a menudo.
-- La app también pregunta a GitHub si hay una versión nueva.
-- El historial y los favoritos se quedan en tu PC.
+- You don't need an account or any setup.
+- The app sends the name and ID of the players in the match, including you, and of anyone you look up.
+  The server keeps no record of who is looked up. Its code is in [`server/`](server/README.md) (README
+  in Spanish).
+- If the server doesn't answer, the match ranks are requested from tracker.gg, which often blocks them.
+- The app also asks GitHub whether there is a new version.
+- Your history and favourites stay on your PC.
 
-**Con tu propio token (opcional).** Quien tenga acceso aprobado en
-[Prime](https://prime.rocketplanet.gg/access) puede pegar su token en **Ajustes → Rangos**, y la
-app le preguntará directamente. Tiene que ser de una **cuenta secundaria de Epic**: Prime entra en
-el juego con ella, y con la tuya te echaría de la partida.
+**With your own token (optional).** If you have approved access to
+[Prime](https://prime.rocketplanet.gg/access), you can paste your token in **Settings → Ranks**, and the
+app will ask Prime directly. It has to be from a **secondary Epic account**: Prime signs into the game
+with it, and with your main account it would kick you out of the match.
 
-## Rendimiento
+## Performance
 
-Medido en una partida 1v1 real de 7 minutos con la versión 0.4.2 a la vista y la 0.4.0 en la
-bandeja, en un PC con un i5-14600KF. Rocket League gastaba a la vez 1,8 núcleos y 6,5 GB.
+Measured in a real 7-minute 1v1 match, with version 0.4.2 for the visible window and 0.4.0 for the
+tray, on a PC with an i5-14600KF. Rocket League was using 1.8 cores and 6.5 GB at the same time.
 
-| | CPU media | Máximo | Memoria |
+| | Average CPU | Peak | Memory |
 |---|---|---|---|
-| Ventana a la vista | 2,6 % de un núcleo | 6,2 % | 90 MB |
-| En la bandeja | 0,1 % de un núcleo | 1,3 % | 4-6 MB |
+| Window visible | 2.6% of one core | 6.2% | 90 MB |
+| In the tray | 0.1% of one core | 1.3% | 4-6 MB |
 
-Con el overlay encendido y la ventana cerrada, durante la partida: unos 10 MB y 0,5 % de un núcleo,
-medido con un 2v2 simulado en un Windows de GitHub Actions, con el turbo a la vista.
+With the overlay on and the window closed, during a match: about 10 MB and 0.5% of one core, measured
+with a simulated 2v2 on a GitHub Actions Windows machine, with boost showing.
 
-Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, Radeon RX 9060 XT):
+What the game notices, measured with PresentMon in a 2v2 with bots (1440p, 165 Hz, Radeon RX 9060 XT):
 
-| Overlay | FPS | Del fotograma a la pantalla |
+| Overlay | FPS | From frame to screen |
 |---|---|---|
-| Escondido | 232 | 1,4 ms |
-| A la vista | 219 | 8,5 ms |
+| Hidden | 232 | 1.4 ms |
+| Showing | 219 | 8.5 ms |
 
-Es el peor caso, no siempre pasa: con una ventana encima, Windows a veces compone la imagen en vez de
-pasarla directa al monitor. Lo decide él, y cambia de una vez que abres el juego a otra con el mismo
-overlay. No lo evita usar otro tipo de ventana (en capas, DirectComposition, opaca) ni añadir una
-transparente a pantalla completa: en 8 aperturas costó 19 de 32 veces sin ella y 15 de 32 con ella.
-Lo único seguro es esconderlo mientras se juega, y por eso de serie solo sale con los goles.
+This is the worst case and doesn't always happen: with a window on top, Windows sometimes composes the
+image instead of passing it straight to the monitor. Windows decides, and it can change from one launch
+of the game to the next with the same overlay. Using another kind of window (layered, DirectComposition,
+opaque) doesn't prevent it, and neither does adding a transparent fullscreen one: over 8 launches, there
+was a cost 19 out of 32 times without it and 15 out of 32 with it. The only sure way is to hide the
+overlay while you play, which is why by default it only shows on goals.
 
-Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
-cifras al azar con ráfagas tan cortas.
+CPU use is measured in CPU cycles, adding up the WebView2 processes. The normal Windows counter gives
+random figures with bursts this short.
 
-Para que siga así:
-- En la bandeja no hay ventana: se destruye entera, y Rust sigue contando y guardando. Al arrancar con
-  Windows ni se crea: los ajustes que hacen falta están en `prefs.json`.
-- Nada de animaciones continuas: obligan a redibujar a los hercios del monitor.
-- Los mensajes del juego se leen al momento, pero se pasan a la ventana agrupados (10, 4 o 1 vez
-  por segundo, según **Ajustes → Rendimiento**).
-- El overlay son ventanas nativas con una imagen fija, que solo se cambia cuando cambia un dato.
-- Sin GPU y con prioridad por debajo de lo normal: lo primero es el juego.
+To keep it that way:
+- In the tray there is no window: it is destroyed completely, and Rust keeps counting and saving. When
+  the app starts with Windows, the window isn't even created: the settings it needs are in `prefs.json`.
+- No continuous animations: they force a redraw at the monitor's refresh rate.
+- Messages from the game are read right away, but passed to the window in batches (10, 4 or 1 times a
+  second, depending on **Settings → Performance**).
+- The overlay is made of native windows with a still image, which only changes when a value changes.
+- No GPU, and below-normal priority: the game comes first.
 
-## Desarrollo
+## Development
 
-Hecha con [Tauri](https://tauri.app): Rust y React. Necesitas Node.js 24, Rust y las *Build Tools*
-de Visual Studio con C++.
+Built with [Tauri](https://tauri.app): Rust and React. You need Node.js 24, Rust and the Visual Studio
+*Build Tools* with C++.
 
-| Comando | |
+| Command | |
 |---|---|
-| `npm install` | Dependencias |
-| `npm run dev` | Abre la app con recarga en caliente |
-| `npm test` y `npm run lint` | Tests de JavaScript y ESLint |
-| `cargo test --lib` (en `src-tauri/`) | Tests de Rust de la app; en `core/`, `prime/` y `server/`, los suyos con `cargo test` |
-| `npm run app` | Instalador, en `src-tauri/target/release/bundle/nsis/` |
+| `npm install` | Dependencies |
+| `npm run dev` | Opens the app with hot reload |
+| `npm test` and `npm run lint` | JavaScript tests and ESLint |
+| `cargo test --lib` (in `src-tauri/`) | The app's Rust tests; `core/`, `prime/` and `server/` have their own, with `cargo test` |
+| `npm run app` | Installer, in `src-tauri/target/release/bundle/nsis/` |
 
-Para probar una compilación sin chocar con la app instalada, dale otra identidad:
+To try a build without clashing with the installed app, give it another identity:
 `npx tauri build --no-bundle --config '{"identifier":"com.rlmatchpulse.test"}'`
 
-### Cómo está organizado
+### How it's organised
 
-- **`core/`**: la partida (quién eres, el modo, quién gana), la sesión, el MMR, el historial con su
-  copia de seguridad, a quién pedirle los rangos y cuándo, qué enseña el overlay y dónde va cada cosa,
-  y el modo demo. En Rust, sin pantalla, red ni reloj propios: la app lo usa tal cual y la demo de la
-  web, compilado a WebAssembly.
-- **`src-tauri/src/`**, lo que un navegador no puede hacer:
-  - `live.rs` se conecta al juego y se lo pasa a `core/`, haya ventana o no. Lo guarda en disco y,
-    si hay ventana, le manda lo que ha cambiado.
-  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos. Las pinta `draw.rs`, con
+- **`core/`**: the match (who you are, the mode, who wins), the session, the MMR, the history and its
+  backup, whom to ask for ranks and when, what the overlay shows and where everything goes, and demo
+  mode. In Rust, with no screen, network or clock of its own: the app uses it as is, and the website demo
+  uses it compiled to WebAssembly.
+- **`src-tauri/src/`**, what a browser can't do:
+  - `live.rs` connects to the game and passes the data to `core/`, whether there is a window or not. It
+    saves it to disk and, if there is a window, sends it what has changed.
+  - `overlay.rs`: the overlay windows on top of the game and their shortcuts. `draw.rs` draws them with
     Direct2D.
-  - `ranks.rs` decide a quién preguntar los rangos: Prime, el servidor o tracker.gg.
-  - `lib.rs`: ventana, bandeja, archivos y actualizaciones.
-- **`src/`**, lo que se ve:
-  - `live.js` recibe lo que cambia en la partida, la sesión y el historial, y pide lo que haga falta.
-  - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
-  - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
-  - `overlayModel.js`: lo que se puede elegir del overlay. El editor de los ajustes enseña lo que
-    pinta Rust, así que se ve igual que en el juego.
-  - `backup.js`: qué ajustes van en la copia de seguridad, y ponerlos al importarla.
-  - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
-- **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
-- **`server/`**: el servidor de rangos, también en Rust.
-- **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
+  - `ranks.rs` decides where to ask for ranks: Prime, the server or tracker.gg.
+  - `lib.rs`: window, tray, files and updates.
+- **`src/`**, what you see:
+  - `live.js` receives what changes in the match, the session and the history, and requests whatever is
+    needed.
+  - `welcome.js`: when the first-run guide shows and which step it's on.
+  - `ranks.js` stores your Prime token and who you are; it gets the ranks from Rust.
+  - `overlayModel.js`: what you can choose for the overlay. The editor in the settings shows what Rust
+    draws, so it looks the same as in the game.
+  - `backup.js`: which settings go into the backup, and applying them when you import it.
+  - `profile.js` and `updates.js`: the Profile tab and new versions (installed by `update_install`, in
+    `lib.rs`).
+- **`prime/`**: talking to Prime, in Rust. Used by both the app and the server.
+- **`server/`**: the rank server, also in Rust.
+- **`design/logo/`**: the logo and `build.py`, which generates it (`cd design/logo && python build.py`).
 
-Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, la
-sesión en curso y quién eres en `session.json`, y en `prefs.json` una copia de los ajustes que usa
-Rust, para arrancar sin ventana.
+The data is in `%APPDATA%\com.rlmatchpulse.desktop`: the history in `sessions.json`, the current session
+and who you are in `session.json`, and in `prefs.json` a copy of the settings Rust uses, so it can start
+without a window.
 
-### Decisiones que no se ven en el código
+### Decisions you can't see in the code
 
-- **Quién eres.** El juego no lo dice: se deduce de a quién sigue la cámara. **Soy yo** manda siempre.
-- **Quién gana.** El marcador final; si un equipo entero se va, el que queda. Si después cambia el
-  MMR, decide el MMR.
-- **El modo** se sabe por el máximo de jugadores que ha habido: 2, 4 o 6.
-- **Un cambio de MMR de más de 50** no es de una partida: se ajusta la cuenta sin apuntárselo a ninguna.
+- **Who you are.** The game doesn't say: it's worked out from whom the camera follows. **This is me**
+  always wins.
+- **Who wins.** The final score; if a whole team leaves, the one that stays. If the MMR changes
+  afterwards, the MMR decides.
+- **The mode** is known from the highest number of players there have been: 2, 4 or 6.
+- **An MMR change of more than 50** doesn't come from one match: the total is adjusted without counting
+  it towards any match.
 
-### Publicar una versión
+### Publishing a version
 
-1. Cambia la versión en `package.json`, `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`.
-2. Con el cambio en `main`, crea la etiqueta con las novedades como mensaje y súbela:
-   `git tag -a vX.Y.Z -F novedades.md && git push origin vX.Y.Z`. GitHub compila el instalador, lo
-   prueba y publica la release, con el archivo llamado exactamente `RL-Match-Pulse-setup.exe`: la
-   web y el aviso de la app enlazan a ese nombre. Para verla antes en borrador, sin etiqueta:
+1. Change the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+2. With the change in `main`, create the tag with the release notes as its message and push it:
+   `git tag -a vX.Y.Z -F novedades.md && git push origin vX.Y.Z`. GitHub builds the installer, tests it
+   and publishes the release, with the file named exactly `RL-Match-Pulse-setup.exe`: the website and the
+   app's update notice link to that name. To see it as a draft first, without a tag:
    **Actions → Instalador → Run workflow**.
 
-   La release lleva también `latest.json`, de donde se actualiza la app. Va firmada con el secreto
-   `TAURI_SIGNING_PRIVATE_KEY`, que es la pareja de `pubkey` en `tauri.conf.json`. **Si esa clave se
-   pierde, las apps instaladas ya no aceptan más actualizaciones** y hay que reinstalar a mano.
-3. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
-   versión al compilarse.
+   The release also includes `latest.json`, which the app updates from. It is signed with the
+   `TAURI_SIGNING_PRIVATE_KEY` secret, which pairs with `pubkey` in `tauri.conf.json`. **If that key is
+   lost, installed apps will no longer accept updates** and have to be reinstalled by hand.
+3. Rebuild the [download page](https://github.com/crazyro6/rl-pulse-landing-page), which reads the
+   version when it is built.
 
-La primera versión, una web local con Node, está en el historial, en el commit
-[`f7c6749`](https://github.com/crazyro6/Rocket-League-Live-Dashboard/tree/f7c674964c6ad2619b260286af34e793e2df0112).
+The first version, a local website with Node, is in the history, in commit
+[`f7c6749`](https://github.com/crazyro6/rl-match-pulse/tree/f7c674964c6ad2619b260286af34e793e2df0112).
 
-## Apoyar el proyecto
+## Support the project
 
-La app es gratis. Si te gusta, puedes [invitarme a un café en Ko-fi](https://ko-fi.com/roypara).
+The app is free. If you like it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/roypara).
 
-## Licencia
+## Licence
 
-El código es [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo si mantienes el aviso de copyright.
+The code is [MIT](LICENSE): you can use it, change it and share it if you keep the copyright notice.
 
-No entran en la licencia, porque son de otros: los iconos de rango (`public/ranks/`) y las imágenes del
-juego (`public/hud.webp` y las capturas), de Epic Games; y el botón de Ko-fi (`public/kofi.png`).
+The licence doesn't cover the following, because they belong to others: the rank icons (`public/ranks/`)
+and the game images (`public/hud.webp` and the screenshots), from Epic Games; and the Ko-fi button
+(`public/kofi.png`).
 
-## Aviso legal
+## Legal notice
 
-App no oficial, sin relación con Psyonix ni Epic Games.
+Unofficial app, not affiliated with Psyonix or Epic Games.
 
 Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All
 rights reserved by Epic. This material is not official and is not endorsed by Epic.
