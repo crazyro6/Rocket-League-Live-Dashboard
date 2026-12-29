@@ -1,5 +1,6 @@
 // Lo que el navegador no puede: llevar la partida y la sesión haya ventana o no (live.rs),
-// pedir los rangos (ranks.rs), pintar el overlay y vivir en la bandeja del sistema.
+// pedir los rangos (ranks.rs), poner el overlay encima del juego (overlay.rs) y vivir en la bandeja del sistema.
+mod draw;
 mod live;
 mod overlay;
 mod ranks;
@@ -8,14 +9,15 @@ use live::{Live, Old};
 use overlay::Overlay;
 use ranks::Ranks;
 use rl_core::demo::{Answer, Demo, Request};
+use rl_core::overlay::{Config, Item, Key, Texts};
 use rl_core::{Action, Patch};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::Duration;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, Response};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
@@ -32,7 +34,6 @@ struct AppState {
   boot_hidden: AtomicBool,
   prime_token: Mutex<String>,
   demo: Mutex<Option<Demo>>,
-  overlay: AtomicBool,
 }
 
 struct TrayMenu {
@@ -51,14 +52,15 @@ struct Prefs {
   tray_open: String,
   tray_quit: String,
   prime_token: String, // vacío = no hay
-  // Los atajos del overlay (pequeño y completo), o nada si está apagado.
-  overlay: Option<[overlay::Key; 2]>,
+  overlay: Value, // null = apagado
+  overlay_texts: Texts,
 }
 
 #[tauri::command]
 fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, live: State<'_, Live>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
-  state.overlay.store(prefs.overlay.is_some(), Relaxed);
-  overlay.set_keys(prefs.overlay);
+  let config = serde_json::from_value::<Option<Config>>(prefs.overlay).inspect_err(|e| eprintln!("overlay: {e}")).unwrap_or_default();
+  overlay.set_keys(config.as_ref().map(Config::keys));
+  live.set_overlay(config, prefs.overlay_texts);
   live.interval_ms.store(prefs.interval_ms, Relaxed);
   live.port.store(prefs.port, Relaxed);
   state.close_to_tray.store(prefs.close_to_tray, Relaxed);
@@ -89,28 +91,17 @@ fn demo(state: State<'_, AppState>, request: Request, now: i64) -> Result<Answer
   Demo::call(&mut state.demo.lock().unwrap(), request, now)
 }
 
-// --- Overlay (overlay.rs) ---
-// Los píxeles van tal cual en el cuerpo, y lo demás en la cabecera "overlay".
-#[tauri::command]
-fn overlay_paint(overlay: State<'_, Overlay>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-  let spec = request.headers().get("overlay").and_then(|h| h.to_str().ok()).ok_or("no header")?;
-  let tauri::ipc::InvokeBody::Raw(rgba) = request.body() else { return Err("not raw".into()) };
-  overlay.paint(overlay::Paint::new(spec, rgba).ok_or("bad image")?);
-  Ok(())
+// --- Overlay ---
+// Un elemento tal como sale sobre el juego, para colocarlo en los ajustes: el ancho (4 bytes) y
+// los píxeles, como los quiere un canvas. k: píxeles por unidad.
+#[tauri::command(async)]
+fn overlay_sample(live: State<'_, Live>, overlay: State<'_, Overlay>, item: Item, k: f32) -> Result<Response, String> {
+  let image = live.overlay_sample(&item).and_then(|element| overlay.draw(element, k)).ok_or("not drawn")?;
+  Ok(Response::new([&(image.w as u32).to_le_bytes()[..], &image.to_rgba()].concat()))
 }
 
 #[tauri::command]
-fn overlay_keep(overlay: State<'_, Overlay>, ids: Vec<String>) {
-  overlay.keep(ids);
-}
-
-#[tauri::command]
-fn overlay_game(overlay: State<'_, Overlay>) -> Option<overlay::Size> {
-  overlay.game()
-}
-
-#[tauri::command]
-fn overlay_key_free(key: overlay::Key) -> bool {
+fn overlay_key_free(key: Key) -> bool {
   overlay::key_is_free(key)
 }
 
@@ -198,38 +189,13 @@ fn open_main(app: &AppHandle, visible: bool) {
   });
 }
 
-// La página que recibía los mensajes y pintaba el overlay ya no está.
+// La página que recibía los mensajes ya no está.
 fn detach(app: &AppHandle) {
   app.state::<Live>().detach();
-  app.state::<Overlay>().keep(vec![]);
-}
-
-// Lo que sale en el overlay lo decide y lo dibuja el front, así que con el juego abierto hace
-// falta la ventana aunque no se vea. Con el juego cerrado se destruye, como siempre.
-fn overlay_needs_window(app: &AppHandle) -> bool {
-  app.state::<AppState>().overlay.load(Relaxed) && app.state::<Live>().connected()
-}
-
-fn keep_overlay_alive(app: &AppHandle) {
-  if app.state::<AppState>().boot_hidden.load(Relaxed) {
-    return; // aún está leyendo los ajustes
-  }
-  match (app.get_webview_window("main"), overlay_needs_window(app)) {
-    (None, true) => open_main(app, false),
-    (Some(window), false) if !window.is_visible().unwrap_or(true) => close_main(app),
-    _ => {}
-  }
 }
 
 fn close_main(app: &AppHandle) {
   app.state::<AppState>().minimized.store(false, Relaxed);
-  if overlay_needs_window(app) {
-    if let Some(window) = app.get_webview_window("main") {
-      let _ = window.hide();
-      set_webview_awake(&window, false);
-    }
-    return;
-  }
   detach(app);
   if let Some(window) = app.get_webview_window("main") {
     let _ = window.destroy();
@@ -259,7 +225,7 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
-    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), prime_token: Mutex::default(), demo: Mutex::default(), overlay: AtomicBool::new(false) })
+    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), prime_token: Mutex::default(), demo: Mutex::default() })
     .manage(Overlay::default())
     .manage(Ranks::new())
     .setup(|app| {
@@ -280,17 +246,18 @@ pub fn run() {
       app.manage(TrayMenu { open, quit });
       let dir = app.path().app_data_dir()?;
       std::fs::create_dir_all(&dir)?;
-      app.manage(Live::new(dir));
+      let handle = app.handle().clone();
+      app.manage(Live::new(dir, move |elements| handle.state::<Overlay>().show(elements)));
       let in_background = |run: fn(&AppHandle)| {
         let app = app.handle().clone();
         std::thread::spawn(move || run(&app));
       };
       in_background(|app| app.state::<Live>().run());
       in_background(|app| app.state::<Live>().look_up(&app.state::<Ranks>(), || app.state::<AppState>().prime_token.lock().unwrap().clone()));
-      in_background(|app| app.state::<Overlay>().run(app));
-      in_background(|app| loop {
-        std::thread::sleep(Duration::from_secs(5));
-        keep_overlay_alive(app);
+      in_background(|app| {
+        let assets = app.asset_resolver();
+        let rank_icon = Rc::new(move |rank| assets.get(format!("ranks/{rank}.png")).map(|icon| icon.bytes));
+        app.state::<Overlay>().run(rank_icon, |layer| app.state::<Live>().overlay_key(layer));
       });
       open_main(app.handle(), !std::env::args().any(|a| a == "--minimized"));
       Ok(())
@@ -314,7 +281,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, act, demo, backup_save, update_install, ranks::rank_profile, ranks::rank_token_check, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, act, demo, backup_save, update_install, ranks::rank_profile, ranks::rank_token_check, overlay_sample, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

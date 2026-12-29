@@ -239,8 +239,8 @@ const DICT = {
     'ov.key.needMod': 'Use Ctrl, Alt or Shift with another key, or an F key.',
     'ov.key.same': 'The other overlay already uses that shortcut.',
     'ov.key.taken': 'Another program is already using {key}.',
-    'ov.menus': 'Also outside matches',
-    'ov.menus.help': 'Whatever you leave showing, fixed or with its shortcut, stays in the game menus too.',
+    'ov.menus': 'In the game menus too',
+    'ov.menus.help': 'The shortcuts and whatever you always leave showing work there too. You will see your session and the players from your last match.',
     'ov.reset': 'Original layout',
     'ov.reset.small': 'Puts the small overlay’s elements back as they came.',
     'ov.reset.full': 'Puts the full overlay’s elements back as they came.',
@@ -486,8 +486,8 @@ const DICT = {
     'ov.key.needMod': 'Usa Ctrl, Alt o Mayús con otra tecla, o una tecla F.',
     'ov.key.same': 'El otro overlay ya usa ese atajo.',
     'ov.key.taken': 'Otro programa ya está usando {key}.',
-    'ov.menus': 'También fuera de las partidas',
-    'ov.menus.help': 'Lo que dejes a la vista, fijo o con su atajo, sigue también en los menús del juego.',
+    'ov.menus': 'También en los menús del juego',
+    'ov.menus.help': 'Allí también valen los atajos y lo que dejes siempre a la vista. Verás tu sesión y los jugadores de la última partida.',
     'ov.reset': 'Distribución original',
     'ov.reset.small': 'Deja los elementos del pequeño como venían.',
     'ov.reset.full': 'Deja los elementos del completo como venían.',
@@ -529,3 +529,6 @@ export const useLang = () => useSyncExternalStore((cb) => { subs.add(cb); return
 // Con n = 1 usa la clave acabada en .1, si existe ("1 partida").
 export const t = (key, vars) =>
   ((vars?.n === 1 && DICT[lang][`${key}.1`]) || (DICT[lang][key] ?? DICT.en[key] ?? key)).replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? '')
+
+// Tal cual, sin rellenar.
+export const textsOf = (keys) => Object.fromEntries(keys.map((key) => [key, DICT[lang][key] ?? DICT.en[key]]))

@@ -1,4 +1,4 @@
-// Lo que comparten el panel y el overlay para leer a un jugador.
+// Lo que comparten las vistas para leer a un jugador.
 
 export const PLAYLISTS = [
   { id: 10, label: '1v1', color: '#0fa292' },

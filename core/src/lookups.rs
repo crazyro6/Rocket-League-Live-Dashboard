@@ -108,10 +108,11 @@ impl Core {
     lookups.profiles.retain(|id, _| id == me || last.iter().any(|p| p["PrimaryId"] == **id));
   }
 
-  // De uno en uno, y tú el primero. everyone: hay ventana u overlay donde enseñarlos; si no,
-  // basta con el tuyo, para apuntar el MMR.
-  pub fn next_lookup(&mut self, now: i64, everyone: bool) -> Option<Lookup> {
+  // De uno en uno, y tú el primero. window: hay una ventana donde enseñarlos; sin ella ni
+  // overlay, basta con el tuyo, para apuntar el MMR.
+  pub fn next_lookup(&mut self, now: i64, window: bool) -> Option<Lookup> {
     self.read_state();
+    let everyone = window || self.overlay.needs_ranks();
     let lookups = &self.lookups;
     if lookups.busy || now < lookups.wait_until {
       return None;

@@ -24,10 +24,8 @@ let live = {
 let painted = null
 const subs = new Set()
 const notify = () => subs.forEach((f) => f())
-const patchSubs = new Set()
 
 export const getLive = () => live
-export const onPatch = (cb) => patchSubs.add(cb)
 const subscribe = (cb) => { subs.add(cb); return () => subs.delete(cb) }
 export const useLive = (key) => useSyncExternalStore(subscribe, () => (key === 'state' ? painted : live[key]))
 
@@ -38,7 +36,6 @@ export function apply(patch) {
   paint()
   if (patch.me && !DEMO && !isBotId(patch.me.primaryId)) rememberMe(patch.me)
   notify()
-  patchSubs.forEach((f) => f(patch))
 }
 
 // Lo que se pide va en orden, de uno en uno.
@@ -48,6 +45,8 @@ const act = (action) => (DEMO ? play(action) : inOrder(() => invoke('act', { act
 
 export const resetSession = (feed = false) => act({ do: 'reset', feed })
 export const deleteSession = (id) => act({ do: 'delete', id })
+// El modo que se mira en esa partida, para que el overlay enseñe el mismo; null, el detectado.
+export const pickPlaylist = (number, playlist) => act({ do: 'pick', number, playlist })
 // La copia de seguridad: del historial y, de paso, los favoritos (profile.js).
 export const exportBackup = (favorites) => act({ do: 'export', favorites })
 export const importBackup = (text) => act({ do: 'import', text }) // -> { added, favorites }

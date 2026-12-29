@@ -4,7 +4,9 @@
 pub mod demo;
 mod game;
 mod history;
+pub mod layout;
 mod lookups;
+pub mod overlay;
 mod session;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -13,6 +15,7 @@ use game::Game;
 pub use game::{event_name, players_in};
 pub use history::{Favorite, History};
 use lookups::Lookups;
+use overlay::Overlay;
 pub use lookups::{Found, Lookup, NotFound};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -38,11 +41,12 @@ pub struct Saved {
   pub me: Who,           // el último que se detectó
   pub chosen_me: String, // «Soy yo», elegido a mano: manda sobre lo detectado
   pub idle_hours: f64,   // sin jugar, para dar la sesión por terminada; 0 = nunca
+  pub overlay_hidden: [bool; 2], // ver overlay.rs
 }
 
 impl Default for Saved {
   fn default() -> Self {
-    Self { session: Session::default(), me: Who::default(), chosen_me: String::new(), idle_hours: 2.0 }
+    Self { session: Session::default(), me: Who::default(), chosen_me: String::new(), idle_hours: 2.0, overlay_hidden: [false; 2] }
   }
 }
 
@@ -58,6 +62,8 @@ pub struct LogLine {
 pub enum Action {
   Prefs { me: String, idle_hours: f64 },
   ForgetMe,
+  // El modo que se mira en el panel en esa partida; None, el detectado.
+  Pick { number: u32, playlist: Option<i64> },
   Reset { feed: bool },
   Delete { id: i64 },
   Export { favorites: Vec<Favorite> },
@@ -75,9 +81,6 @@ pub struct Patch {
   state: Option<Box<RawValue>>,
   #[serde(skip_serializing_if = "Option::is_none")]
   game: Option<GameView>,
-  // Gol (true), o el juego sigue (false). Solo cuando pasa.
-  #[serde(skip_serializing_if = "Option::is_none")]
-  goal: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   me: Option<Who>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,7 +99,7 @@ pub struct Patch {
 
 impl Patch {
   pub fn is_empty(&self) -> bool {
-    self.connected.is_none() && self.state.is_none() && self.game.is_none() && self.goal.is_none() && self.me.is_none() && self.profiles.is_none()
+    self.connected.is_none() && self.state.is_none() && self.game.is_none() && self.me.is_none() && self.profiles.is_none()
       && self.feed.is_none() && self.session.is_none() && self.history.is_none() && self.source.is_none() && self.log.is_none()
   }
 }
@@ -132,7 +135,7 @@ pub struct Core {
   session: Session,
   history: History,
   log: Vec<LogLine>,
-  goal: Option<bool>,
+  overlay: Overlay,
   sent_game: GameView,
   changed: Changed,
   save_session: bool,
@@ -150,7 +153,7 @@ impl Core {
       session,
       history,
       log: vec![],
-      goal: None,
+      overlay: Overlay::new(saved.overlay_hidden),
       sent_game: GameView::default(),
       changed: ALL,
       save_session: false,
@@ -241,6 +244,7 @@ impl Core {
         self.game.forget_me();
         self.save_session = true;
       }
+      Action::Pick { number, playlist } => self.overlay.pick = playlist.map(|mode| (number, mode)),
       Action::Reset { feed } => {
         self.reset(now);
         if feed {
@@ -288,7 +292,6 @@ impl Core {
       connected: c.connected.then_some(self.connected),
       state: self.game.state.as_ref().filter(|_| c.state).map(|s| s.raw.clone()),
       game: (all || game != self.sent_game).then_some(game),
-      goal: self.goal.take().filter(|_| !all),
       me: c.me.then(|| self.game.me_view()),
       profiles: c.profiles.then(|| self.lookups.profiles.clone()),
       feed: c.feed.then(|| self.game.feed.iter().cloned().collect()),
@@ -306,7 +309,7 @@ impl Core {
   pub fn take_files(&mut self) -> (Option<String>, Option<String>) {
     self.read_state();
     let session = std::mem::take(&mut self.save_session).then(|| {
-      let saved = Saved { session: self.session.clone(), me: self.game.last_me.clone(), chosen_me: self.game.chosen_me.clone(), idle_hours: self.idle_hours };
+      let saved = Saved { session: self.session.clone(), me: self.game.last_me.clone(), chosen_me: self.game.chosen_me.clone(), idle_hours: self.idle_hours, overlay_hidden: self.overlay.hidden };
       serde_json::to_string(&saved).unwrap_or_default()
     });
     (session, (std::mem::take(&mut self.save_history) && self.history.ready).then(|| self.history.to_file()))
@@ -323,10 +326,6 @@ impl Core {
 
   pub fn save_error(&self) -> Option<&str> {
     Some(self.history.error.as_str()).filter(|e| !e.is_empty())
-  }
-
-  pub fn is_connected(&self) -> bool {
-    self.connected
   }
 }
 
