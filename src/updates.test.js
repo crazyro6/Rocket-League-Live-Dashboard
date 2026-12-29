@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 
 const app = 'data:text/javascript,export const getVersion = async () => "0.4.1"'
-registerHooks({ resolve: (spec, ctx, next) => (spec === '@tauri-apps/api/app' ? { url: app, shortCircuit: true } : next(spec, ctx)) })
+const core = 'data:text/javascript,export class Channel {}; export const invoke = () => {}'
+const mocks = { '@tauri-apps/api/app': app, '@tauri-apps/api/core': core }
+registerHooks({ resolve: (spec, ctx, next) => (mocks[spec] ? { url: mocks[spec], shortCircuit: true } : next(spec, ctx)) })
 const store = new Map()
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
 const { available, checkForUpdate, checkOnOpen, dismissUpdate, isNewer } = await import('./updates.js')

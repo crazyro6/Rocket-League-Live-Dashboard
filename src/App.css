@@ -214,7 +214,7 @@ label.set-row { cursor: pointer; }
 .set-control { flex: none; }
 .set-body .btn { margin-left: 0; font-size: 14px; padding: 6px 14px; text-decoration: none; }
 .set-body .set-head .btn { margin-left: auto; }
-.set-body .btn:disabled { opacity: 0.6; cursor: default; }
+.btn:disabled { opacity: 0.6; cursor: default; }
 /* El botón de Ko-fi, con sus colores y su taza; el suyo es una imagen solo en inglés. */
 .kofi { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px; border-radius: 10px; background: #ff6433; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; transition: transform 0.15s; }
 .kofi:active { transform: translateY(1px); }

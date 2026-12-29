@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
+import { Channel, invoke } from '@tauri-apps/api/core'
 
-// Avisa de que hay una versión nueva en GitHub. Nunca descarga ni instala nada sola.
+// Avisa de que hay una versión nueva en GitHub, y la instala si se pulsa Actualizar.
 export const REPO_URL = 'https://github.com/crazyro6/Rocket-League-Live-Dashboard'
 export const KOFI_URL = 'https://ko-fi.com/roypara'
 export const DOWNLOAD_URL = `${REPO_URL}/releases/latest/download/RL-Match-Pulse-setup.exe`
@@ -49,6 +50,14 @@ export async function checkOnOpen() {
   } catch (err) {
     console.warn('[UPDATE]', err.message)
   }
+}
+
+// La descarga e instala Rust (update_install), que cierra la app y la vuelve a abrir: si va bien,
+// esto no acaba. `onProgress` recibe el porcentaje descargado.
+export function installUpdate(onProgress) {
+  const channel = new Channel()
+  channel.onmessage = onProgress
+  return invoke('update_install', { onProgress: channel })
 }
 
 export function dismissUpdate() {
