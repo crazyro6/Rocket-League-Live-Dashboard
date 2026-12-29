@@ -172,26 +172,14 @@ impl Ranks {
     }
   }
 
-  // Tus rangos, para apuntar el MMR sin ventana. Sin la espera ni las alternativas de arriba.
-  pub async fn mine(&self, source: MmrSource) -> Result<Vec<Value>, Fail> {
-    match source {
-      MmrSource::Prime { token, player_id } => self.prime.ranks(&self.api(token), &player_id).await,
-      MmrSource::Server { primary_id, name } => {
-        let mut data = self.ask_server(&[("id", &primary_id), ("name", &name), ("fresh", "1")]).await?;
-        let Value::Array(mut list) = data["segments"].take() else { return Err(Fail::new(0, "no segments")) };
-        list.retain(|s| s["type"] == "playlist");
-        Ok(list)
-      }
+  // Para la partida (live.rs).
+  pub async fn of_player(&self, token: String, who: &rl_core::Lookup) -> Result<rl_core::Found, rl_core::NotFound> {
+    let player = Player { platform: Some(who.platform.clone()), identifier: Some(who.identifier.clone()), primary_id: Some(who.primary_id.clone()), name: Some(who.name.clone()) };
+    match self.lookup(token, player, who.fresh).await {
+      Ok(found) => Ok(rl_core::Found { profile: found.data, cached: found.cache != "miss" }),
+      Err(e) => Err(rl_core::NotFound { status: e.status, message: e.message, retry_after: e.retry_after }),
     }
   }
-}
-
-// De dónde sale tu MMR, para mirarlo tras cada partida cuando no hay ventana.
-#[derive(Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum MmrSource {
-  Prime { token: String, player_id: String },
-  Server { primary_id: String, name: String },
 }
 
 fn server_reply(status: u16, body: Option<Value>) -> Result<Value, Fail> {
@@ -273,11 +261,6 @@ fn curl(url: &str) -> Result<String, Fail> {
 }
 
 // --- Para la ventana (src/ranks.js). El token lo guarda ella; vacío = no hay. ---
-#[tauri::command]
-pub async fn rank_lookup(ranks: State<'_, Ranks>, token: String, player: Player, fresh: bool) -> Result<Found, Fail> {
-  ranks.lookup(token, player, fresh).await
-}
-
 // Todo lo de la pestaña Perfil. El jugador llega con su ID, o con plataforma y nombre.
 #[tauri::command]
 pub async fn rank_profile(ranks: State<'_, Ranks>, token: String, player: Player, fresh: bool) -> Result<Value, Fail> {
@@ -304,12 +287,6 @@ pub async fn rank_token_check(ranks: State<'_, Ranks>, token: String) -> Result<
   rl_prime::check_token(&ranks.api(token)).await
 }
 
-// La cuenta de Epic de un jugador de otra plataforma.
-#[tauri::command]
-pub async fn rank_player_id(ranks: State<'_, Ranks>, token: String, primary_id: String, name: String) -> Result<String, Fail> {
-  ranks.prime.player_id(&ranks.api(token), &primary_id, &name).await
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -333,6 +310,12 @@ mod tests {
   }
 
   #[test]
+  fn the_window_reads_errors_by_name() {
+    let e = Fail { retry_after: Some(9), ..Fail::new(429, "x") };
+    assert_eq!(serde_json::to_value(e).unwrap(), json!({ "status": 429, "message": "x", "retryAfter": 9 }));
+  }
+
+  #[test]
   fn tracker_addresses_and_replies() {
     assert_eq!(tracker_url("psn", "Yo Mismo/ñ"), format!("{TRACKER}/psn/Yo%20Mismo%2F%C3%B1"));
     assert_eq!(tracker_platform("PS5"), Some("psn"));
@@ -343,16 +326,6 @@ mod tests {
     assert_eq!(read(200, r#"{"errors":[{"message":"x"}]}"#).unwrap_err().message, "x");
     assert_eq!(read(404, "").unwrap_err().status, 404);
     assert_eq!(read(429, "").unwrap_err().status, 429);
-  }
-
-  #[test]
-  fn the_window_reads_errors_and_sources_by_name() {
-    let e = Fail { retry_after: Some(9), ..Fail::new(429, "x") };
-    assert_eq!(serde_json::to_value(e).unwrap(), json!({ "status": 429, "message": "x", "retryAfter": 9 }));
-    let source = json!({ "kind": "server", "primaryId": "Steam|7|0", "name": "Yo" });
-    assert!(matches!(serde_json::from_value(source).unwrap(), MmrSource::Server { primary_id, .. } if primary_id == "Steam|7|0"));
-    let source = json!({ "kind": "prime", "token": "t", "playerId": "Epic|a|0" });
-    assert!(matches!(serde_json::from_value(source).unwrap(), MmrSource::Prime { player_id, .. } if player_id == "Epic|a|0"));
   }
 
   #[tokio::test(start_paused = true)]

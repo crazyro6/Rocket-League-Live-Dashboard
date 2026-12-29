@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { DEMO, demoFullProfile } from './demo.js'
+import { DEMO } from './demo.js'
+import { demo } from './live.js'
 import { getMe, lookupProfile } from './ranks.js'
 
 // De quién es la pestaña Perfil: el jugador que se haya puesto a mano o, si no, el que la app
@@ -57,7 +58,7 @@ export async function choosePlayer(platform, name) {
 
 // -> { at, data } del jugador, de hace menos de 5 min; force para pedirlo otra vez.
 export async function loadProfile(player, force) {
-  if (DEMO) return { at: Date.now(), data: demoFullProfile(player.name) }
+  if (DEMO) return { at: Date.now(), data: await demo.profile(player.name) }
   if (!force && loaded?.id === playerKey(player) && Date.now() - loaded.at < FRESH_MS) return loaded
   loaded = { id: playerKey(player), at: Date.now(), data: await lookupProfile(player, force) }
   return loaded

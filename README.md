@@ -128,7 +128,7 @@ Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal d
 cifras al azar con ráfagas tan cortas.
 
 Para que siga así:
-- En la bandeja no hay ventana: se destruye entera y solo queda Rust grabando.
+- En la bandeja no hay ventana: se destruye entera, y Rust sigue contando y guardando.
 - Nada de animaciones continuas: obligan a redibujar a los hercios del monitor.
 - Los mensajes del juego se leen al momento, pero se pasan a la ventana agrupados (10, 4 o 1 vez
   por segundo, según **Ajustes → Rendimiento**).
@@ -145,7 +145,7 @@ de Visual Studio con C++.
 | `npm install` | Dependencias |
 | `npm run dev` | Abre la app con recarga en caliente |
 | `npm test` y `npm run lint` | Tests de JavaScript y ESLint |
-| `cargo test --lib` (en `src-tauri/`) | Tests de Rust de la app; en `prime/` y `server/`, los suyos con `cargo test` |
+| `cargo test --lib` (en `src-tauri/`) | Tests de Rust de la app; en `core/`, `prime/` y `server/`, los suyos con `cargo test` |
 | `npm run app` | Instalador, en `src-tauri/target/release/bundle/nsis/` |
 
 Para probar una compilación sin chocar con la app instalada, dale otra identidad:
@@ -153,15 +153,17 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 
 ### Cómo está organizado
 
+- **`core/`**: la partida (quién eres, el modo, quién gana), la sesión, el MMR, el historial con su
+  copia de seguridad, a quién pedirle los rangos y cuándo, y el modo demo. En Rust, sin pantalla, red
+  ni reloj propios: la app lo usa tal cual y la demo de la web, compilado a WebAssembly.
 - **`src-tauri/src/`**, lo que un navegador no puede hacer:
-  - `recorder.rs` se conecta al juego y graba siempre. Con ventana, le pasa lo nuevo; sin ella,
-    guarda un resumen con la hora de cada cosa.
+  - `live.rs` se conecta al juego y se lo pasa a `core/`, haya ventana o no. Lo guarda en disco y,
+    si hay ventana, le manda lo que ha cambiado.
   - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos.
   - `ranks.rs` decide a quién preguntar los rangos: Prime, el servidor o tracker.gg.
-  - `lib.rs`: ventana, bandeja, archivos, y leer tu MMR tras cada partida cuando no hay ventana.
-- **`src/`**, todo lo demás:
-  - `App.jsx` interpreta los mensajes del juego.
-  - `session.js` lleva la sesión en curso, y `sessions.js` el historial y la copia de seguridad.
+  - `lib.rs`: ventana, bandeja, archivos y actualizaciones.
+- **`src/`**, lo que se ve:
+  - `live.js` recibe lo que cambia en la partida, la sesión y el historial, y pide lo que haga falta.
   - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
   - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
   - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
@@ -171,8 +173,8 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 - **`server/`**: el servidor de rangos, también en Rust.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
 
-Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y lo
-grabado en la bandeja en `pending.json` hasta que se abre la ventana.
+Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y la
+sesión en curso y quién eres en `session.json`.
 
 ### Decisiones que no se ven en el código
 

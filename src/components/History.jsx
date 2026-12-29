@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { t, getLang } from '../i18n'
-import { PLAYLISTS } from '../session'
-import { useSessions, deleteSession } from '../sessions'
+import { PLAYLISTS } from '../match'
+import { deleteSession, useLive } from '../live'
 import { filterSessions, matchTime, mmrPoints, playtime, summarize } from '../history'
 import { ColumnChart, LineChart } from './Charts'
 
@@ -81,7 +81,7 @@ function SessionRow({ session: s, open, onToggle }) {
 }
 
 export default function History() {
-  const { sessions, ready, error } = useSessions()
+  const { sessions, ready, error } = useLive('history')
   const [days, setDays] = useState(30)
   const [mode, setMode] = useState(null)
   const [openId, setOpenId] = useState(null)

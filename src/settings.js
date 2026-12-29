@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from './i18n.js'
-import { getMmrSource } from './ranks.js'
+import { getPrimeToken } from './ranks.js'
 import { DEFAULT_OVERLAY } from './overlayModel.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
@@ -50,7 +50,7 @@ export const pushPrefs = () => invoke('set_prefs', {
     alwaysOnTop: settings.alwaysOnTop,
     trayOpen: t('tray.open'),
     trayQuit: t('tray.quit'),
-    mmrSource: getMmrSource(),
+    primeToken: getPrimeToken(),
     overlay: settings.overlay.on ? [settings.overlay.small.key, settings.overlay.full.key] : null,
   },
 })

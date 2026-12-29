@@ -2937,10 +2937,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rl-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rl-match-pulse"
 version = "0.6.0"
 dependencies = [
  "reqwest 0.12.28",
+ "rl-core",
  "rl-prime",
  "serde",
  "serde_json",

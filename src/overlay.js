@@ -1,16 +1,16 @@
 // El overlay de verdad: junta los datos, decide qué sale y manda a Rust (overlay.rs) solo los
-// elementos que han cambiado, ya dibujados. App.jsx le da los datos y le avisa de los goles.
+// elementos que han cambiado, ya dibujados. Los datos y los goles llegan de live.js.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getSettings } from './settings.js'
-import { getSession, onSessionChange } from './session.js'
+import { getLive, onPatch } from './live.js'
 import { LAYERS, buildModel, isShown, pressKey } from './overlayModel.js'
 import { drawElement } from './overlayDraw.js'
 
 // Si uno fijo se esconde con su combinación, sigue escondido la próxima vez.
 const offKey = (layer) => `rl-overlay-off-${layer}`
 
-const data = { match: null, profiles: {}, me: '', playlistId: 11, feed: [] }
+let playlistId = 11 // el modo que se enseña en el panel
 const state = { small: { flipped: false, goal: false }, full: { flipped: false, goal: false } }
 let game = null // { w, h } con el juego delante; si no, null
 const sent = new Map() // id → lo último que se mandó de cada elemento en pantalla
@@ -18,15 +18,14 @@ let canvas = null
 let working = false
 let dirty = false
 
-export function feedOverlay(patch) {
-  Object.assign(data, patch)
+export function setOverlayPlaylist(id) {
+  playlistId = id
   refreshOverlay()
 }
 
 // Gol: sale el completo. Al reanudarse el juego (o acabar la partida) se va.
-export function overlayGoal(goal) {
+function onGoal(goal) {
   for (const layer of LAYERS) state[layer] = { ...state[layer], goal }
-  refreshOverlay()
 }
 
 function onKey(layer) {
@@ -36,9 +35,15 @@ function onKey(layer) {
   refreshOverlay()
 }
 
+let started = false
 export async function startOverlay() {
+  if (started) return
+  started = true
   for (const layer of LAYERS) if (getSettings().overlay[layer].when === 'always') state[layer].flipped = localStorage.getItem(offKey(layer)) === '1'
-  onSessionChange(refreshOverlay)
+  onPatch((patch) => {
+    if (patch.goal != null) onGoal(patch.goal)
+    refreshOverlay()
+  })
   await listen('overlay-key', (e) => onKey(LAYERS[e.payload]))
   await listen('overlay-game', (e) => { game = e.payload; refreshOverlay() })
   game = await invoke('overlay_game')
@@ -73,8 +78,11 @@ async function paint() {
   if (overlay.on && !game) return
   const height = game?.h // puede cambiar mientras se dibuja
   const ids = []
-  if (overlay.on && (data.match || overlay.menus)) {
-    const now = { ...data, session: getSession() }
+  const { game: { live }, state: lastState, profiles, me, feed, session } = getLive()
+  // Una vez decidida, el juego saca su menú, justo donde está el overlay pequeño.
+  const match = live ? lastState : null
+  if (overlay.on && session && (match || overlay.menus)) {
+    const now = { match, profiles, me: me.primaryId, playlistId, session, feed }
     for (const layer of LAYERS) {
       const { when, items } = overlay[layer]
       if (!isShown(when, state[layer])) continue

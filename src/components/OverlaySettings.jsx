@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from '../i18n'
 import { setSetting } from '../settings'
-import { demoProfile } from '../demo'
+import { EXAMPLE_PROFILE, exampleProfile } from '../demo'
 import { resetLayer } from '../overlay'
 import { DEFAULT_OVERLAY, FIELDS, LAYERS, WHEN, WHO, buildModel, isShown, newItem } from '../overlayModel'
 import { drawElement } from '../overlayDraw'
@@ -11,9 +11,15 @@ import { Choice, Row, Switch } from './SettingRows'
 // Una partida inventada, para colocar los elementos sin tener el juego abierto.
 const player = (Name, TeamNum, Score, Goals, Assists, Saves, Shots, Boost) => ({ Name, PrimaryId: `Epic|${Name}|0`, TeamNum, Score, Goals, Assists, Saves, Shots, Boost })
 const PLAYERS = [player('RocketFan', 0, 342, 2, 0, 1, 4, 64), player('Kairo', 0, 215, 0, 2, 2, 1, 33), player('Zephyr', 1, 268, 1, 0, 3, 3), player('Mako', 1, 154, 0, 1, 1, 2)]
+const PROFILES = {
+  RocketFan: EXAMPLE_PROFILE,
+  Kairo: exampleProfile([9, 'Gold III', 'II', 661], [1609, 7909, 29]),
+  Zephyr: exampleProfile([19, 'Grand Champion I', 'IV', 1439], [1987, 2287, 27]),
+  Mako: exampleProfile([21, 'Grand Champion III', 'IV', 1611], [2399, 8699, 39]),
+}
 const SAMPLE = {
   match: { Players: PLAYERS, Game: { Teams: [{ TeamNum: 0, Score: 2 }, { TeamNum: 1, Score: 1 }], TimeSeconds: 143 } },
-  profiles: Object.fromEntries(PLAYERS.map((p) => [p.PrimaryId, demoProfile(p.Name)])),
+  profiles: Object.fromEntries(PLAYERS.map((p) => [p.PrimaryId, PROFILES[p.Name]])),
   me: 'Epic|RocketFan|0',
   playlistId: 11,
   session: { history: ['W', 'W', 'L', 'W'].map((result) => ({ result })), mmrSession: { 11: { start: 997, current: 1015 } }, mmrActivePlaylist: 11, mmrSeries: { 11: [997, 1006, 997, 1006, 1015] } },

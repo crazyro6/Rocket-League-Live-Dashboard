@@ -7,7 +7,7 @@ import { LANGS, t, getLang, setLang } from '../i18n'
 import { setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
 import { openWelcome } from '../welcome'
-import { exportBackup, importBackup, useSessions } from '../sessions'
+import { exportBackup, importBackup, useLive } from '../live'
 import { KOFI_URL, REPO_URL, checkForUpdate } from '../updates'
 import { addFavorites, forgetPlayer, useChosenPlayer, useFavorites } from '../profile'
 import { PlayerForm } from './Profile'
@@ -109,7 +109,7 @@ function Updates() {
 
 // El historial y los favoritos en un archivo, para cambiar de PC o formatear.
 function Backup() {
-  const { sessions, ready } = useSessions()
+  const { sessions, ready } = useLive('history')
   const favorites = useFavorites()
   const [status, setStatus] = useState(null) // { kind, text }
   const input = useRef(null)
@@ -118,7 +118,7 @@ function Backup() {
     try {
       // Con la hora, para no pisar una copia anterior.
       const name = `rl-match-pulse-${new Date().toLocaleString('sv').slice(0, 16).replace(' ', '-').replace(':', '.')}.json`
-      const path = await invoke('backup_save', { name, text: exportBackup(favorites) })
+      const path = await invoke('backup_save', { name, text: await exportBackup(favorites) })
       setStatus({ kind: 'pos', text: t('set.backup.saved', { path, n: sessions.length, f: favorites.length }) })
       revealItemInDir(path).catch(() => {})
     } catch (err) {

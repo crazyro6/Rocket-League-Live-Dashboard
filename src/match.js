@@ -1,5 +1,16 @@
 // Lo que comparten el panel y el overlay para leer a un jugador.
 
+export const PLAYLISTS = [
+  { id: 10, label: '1v1', color: '#0fa292' },
+  { id: 11, label: '2v2', color: '#9085e9' },
+  { id: 13, label: '3v3', color: '#c98500' },
+]
+
+// El cambio de MMR se espera un rato; después (casual, o no se llegó a ver) sale «—». Igual que en
+// core/src/session.rs.
+const MMR_PENDING_MS = 10 * 60 * 1000
+export const isMmrPending = (m, now) => m.mmrDelta == null && m.playlistId != null && now - m.endedAt < MMR_PENDING_MS
+
 // Los bots no tienen cuenta ("Unknown|0|0").
 export const isBotId = (pid) => !pid || /^unknown\|/i.test(pid) || pid.split('|')[1] === '0'
 
