@@ -77,7 +77,11 @@ button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; curso
 .pcard-rankline.muted { color: var(--muted); font-size: 13px; }
 .pcard-tier { font-weight: 600; }
 .pcard-div { font-size: 12px; color: var(--muted); }
-.pcard-mmr { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.pcard-mmr { margin-left: auto; display: flex; align-items: baseline; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.pcard-mmr.pending { color: var(--muted); }
+/* El MMR que se ve aún no cuenta la última partida. */
+.pending-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #fcd34d; white-space: nowrap; }
+.pending-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pcard-career { margin-top: 4px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 12px; }
 .boost { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
 .boost-fill { height: 100%; width: 100%; transform-origin: left; background: linear-gradient(90deg, #f97316, #fde047); transition: var(--boost); will-change: transform; }
@@ -110,8 +114,10 @@ button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; curso
 .btn:hover { border-color: var(--muted); }
 .hero-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hero { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
-.hero-label { font-size: 12px; color: var(--muted); }
+.hero-label { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .hero-value { font-family: Bahnschrift, 'DIN Alternate', system-ui, sans-serif; font-size: 32px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hero-value.pending { color: var(--muted); }
+.hero-label .pending-tag { font-size: 11px; }
 .hero-sub { font-size: 12px; font-weight: 600; min-height: 18px; }
 .hero-sub em, .sstat em { font-style: normal; font-weight: 400; color: var(--muted); }
 .graph-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
@@ -185,9 +191,8 @@ button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; curso
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* --- Touch, scroll containment, safe areas --- */
+/* --- Touch, safe areas --- */
 button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.session, .feed-list { overscroll-behavior: contain; }
 .app { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); padding-bottom: max(40px, env(safe-area-inset-bottom)); }
 .demo-panel { bottom: max(16px, env(safe-area-inset-bottom)); }
 @media (max-width: 720px) {

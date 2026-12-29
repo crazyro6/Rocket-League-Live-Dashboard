@@ -159,6 +159,7 @@ pub struct Row {
   pub icon: Option<u8>,
   pub sub: String,
   pub cells: Vec<String>,
+  pub mmr_is_old: bool, // aún no cuenta tu última partida
   pub boost: Option<i64>,
 }
 
@@ -166,6 +167,7 @@ pub struct Row {
 pub struct Panel {
   pub icon: Option<u8>,
   pub mmr: Option<String>,
+  pub mmr_is_old: bool, // aún no cuenta tu última partida
   pub net: Option<i64>,
   pub label: String,
   pub record: Option<[usize; 2]>,
@@ -182,6 +184,7 @@ pub struct Event {
 }
 
 struct Data<'a> {
+  now: i64,
   live: bool, // jugando; si no, en los menús
   state: &'a Value,
   profiles: &'a BTreeMap<String, Option<Value>>,
@@ -307,6 +310,7 @@ impl Data<'_> {
         icon: rank.icon.filter(|_| has("rank")),
         sub,
         cells,
+        mmr_is_old: !bot && id == self.me && self.session.mmr_is_old(self.playlist, self.now),
         // Solo de tu equipo: el juego no envía el de los rivales.
         boost: p["Boost"].as_f64().filter(|_| self.live && team == my_team && has("boost")).map(|n| n.round().clamp(0.0, 100.0) as i64),
       }
@@ -329,11 +333,14 @@ impl Data<'_> {
       13 => "3v3",
       _ => "",
     };
+    let mmr_is_old = session.mmr_is_old(mode, self.now);
+    let pending = if mmr_is_old && (has("mmr") || has("net")) { self.text("session.pending") } else { String::new() };
     Panel {
       icon: rank.icon.filter(|_| has("rank")),
       mmr: has("mmr").then(|| or_dash(track.map(|t| t.current).or(rank.mmr))),
+      mmr_is_old,
       net: has("net").then(|| track.map_or(0, |t| t.current - t.start)),
-      label: [mode_name, if has("rank") { rank.tier } else { "" }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "),
+      label: [mode_name, if has("rank") { rank.tier } else { "" }, &pending].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "),
       record: has("record").then(|| [count(Outcome::W), count(Outcome::L)]),
       streak: last.filter(|_| has("streak") && streak > 1).map(|last| {
         let letter = self.text(if last == Outcome::W { "result.W" } else { "result.L" });
@@ -381,19 +388,20 @@ impl Core {
   }
 
   // Lo que tiene que verse ahora, si no es lo mismo que la última vez.
-  pub fn take_overlay(&mut self) -> Option<Vec<Element>> {
+  pub fn take_overlay(&mut self, now: i64) -> Option<Vec<Element>> {
     self.read_state();
-    let elements = self.overlay_elements();
+    let elements = self.overlay_elements(now);
     (elements != self.overlay.sent).then(|| {
       self.overlay.sent = elements.clone();
       elements
     })
   }
 
-  pub(crate) fn overlay_elements(&self) -> Vec<Element> {
+  pub(crate) fn overlay_elements(&self, now: i64) -> Vec<Element> {
     let view = self.game.view();
     let Some(config) = self.overlay.config.as_ref().filter(|c| view.live || c.in_menus) else { return vec![] };
     let data = Data {
+      now,
       live: view.live,
       state: self.game.state.as_ref().map_or(&Value::Null, |s| &s.data),
       profiles: &self.lookups.profiles,
@@ -443,6 +451,6 @@ impl Core {
       event("🧤", 1, "feed.save", "Zephyr", None, ""),
       event("💥", 0, "feed.demolish", "Kairo", Some("Mako"), ""),
     ]);
-    Data { live: true, state: &state, profiles: &profiles, me: &id("RocketFan"), playlist: 11, session: &session, feed: &feed, texts: &self.overlay.texts }.element(item)
+    Data { now: 0, live: true, state: &state, profiles: &profiles, me: &id("RocketFan"), playlist: 11, session: &session, feed: &feed, texts: &self.overlay.texts }.element(item)
   }
 }

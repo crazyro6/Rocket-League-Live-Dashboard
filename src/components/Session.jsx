@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import Sparkline from './Sparkline'
 import { t, getLang } from '../i18n'
-import { PLAYLISTS, isMmrPending, signed as fmtDelta, streakOf } from '../match'
+import { PLAYLISTS, isMmrOld, isMmrPending, signed as fmtDelta, streakOf } from '../match'
 import { resetSession, useLive } from '../live'
 
 // Barra lateral de la sesión. Aparte y con memo: solo cambia al acabar una partida o
@@ -13,6 +13,7 @@ export default memo(function Session({ now, onOpenHistory }) {
   const losses = sessionHistory.filter((m) => m.result === 'L').length
 
   const activeMmr = mmrActivePlaylist != null ? mmrSession[mmrActivePlaylist] : null
+  const mmrOld = !!activeMmr && isMmrOld(sessionHistory, mmrActivePlaylist, now)
   const mmrTotal = activeMmr ? activeMmr.current - activeMmr.start : 0
   const sessionPlaylistLabel = PLAYLISTS.find((p) => p.id === mmrActivePlaylist)?.label || ''
   const sign = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '')
@@ -53,11 +54,11 @@ export default memo(function Session({ now, onOpenHistory }) {
       </div>
 
       <div className="hero-stats">
-        <div className="hero">
-          <span className="hero-label">{t('session.mmr')} {sessionPlaylistLabel}</span>
+        <div className="hero" title={mmrOld ? t('session.pendingHelp') : undefined}>
+          <span className="hero-label"><span>{t('session.mmr')} {sessionPlaylistLabel}</span>{mmrOld && <span className="pending-tag">{t('session.pending')}</span>}</span>
           {activeMmr ? (
             <>
-              <span className="hero-value">{activeMmr.current}</span>
+              <span className={`hero-value ${mmrOld ? 'pending' : ''}`}>{activeMmr.current}</span>
               <span className={`hero-sub ${sign(mmrTotal)}`}>{fmtDelta(mmrTotal)} <em>{t('session.from', { n: activeMmr.start })}</em></span>
             </>
           ) : (

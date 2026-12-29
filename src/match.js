@@ -9,7 +9,12 @@ export const PLAYLISTS = [
 // El cambio de MMR se espera un rato; después (casual, o no se llegó a ver) sale «—». Igual que en
 // core/src/session.rs.
 const MMR_PENDING_MS = 10 * 60 * 1000
-export const isMmrPending = (m, now) => m.mmrDelta == null && m.playlistId != null && now - m.endedAt < MMR_PENDING_MS
+export const isMmrPending = (m, now) => m.mmrDelta == null && m.playlistId != null && m.result != null && now - m.endedAt < MMR_PENDING_MS
+// El MMR que se ve de ese modo es de antes de tu última partida. history: la más reciente primero.
+export const isMmrOld = (history, playlistId, now) => {
+  const last = history.find((m) => m.playlistId === playlistId)
+  return !!last && isMmrPending(last, now)
+}
 
 // Los bots no tienen cuenta ("Unknown|0|0").
 export const isBotId = (pid) => !pid || /^unknown\|/i.test(pid) || pid.split('|')[1] === '0'
