@@ -30,8 +30,9 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 - En **Ajustes → Sesión** se exporta e importa todo, favoritos incluidos, para cambiar de PC.
 
 **Overlay**
-- Tus datos por encima del juego: uno pequeño, siempre a la vista, y uno completo que sale con cada
-  gol y se va al reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
+- Tus datos por encima del juego: uno pequeño y uno completo, que salen con cada gol y se van al
+  reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
+- Se pueden dejar siempre a la vista. Al activarlo, la app avisa de lo que cuesta y pide confirmarlo.
 - En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
   elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
 - Viene apagado. El juego tiene que estar en modo sin bordes.

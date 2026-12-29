@@ -223,7 +223,7 @@ export default function OverlaySettings({ overlay }) {
       </div>
     </div>
 
-    <Choice label={t('ov.when')} help={t(`ov.when.${when}.help`, { key: key.label })} value={when} onChange={(v) => { resetLayer(layer); setLayerTo({ when: v }) }} options={WHEN.map((w) => [w, t(`ov.when.${w}`)])} />
+    <Choice label={t('ov.when')} help={t(`ov.when.${when}.help`, { key: key.label })} value={when} onChange={(v) => { if (v === 'always' && when !== v && !window.confirm(t('ov.when.always.confirm'))) return; resetLayer(layer); setLayerTo({ when: v }) }} options={WHEN.map((w) => [w, t(`ov.when.${w}`)])} />
     <KeyPicker key={layer} label={t('ov.key')} help={t(`ov.key.${layer}`)} value={key} taken={overlay[other].key} onChange={(k) => setLayerTo({ key: k })} />
     <Switch label={t('ov.menus')} help={t('ov.menus.help')} checked={overlay.menus} onChange={(menus) => set({ menus })} />
     <Row label={t('ov.reset')} help={t(`ov.reset.${layer}`)}>

@@ -22,7 +22,7 @@ export const DEFAULT_OVERLAY = {
   on: false,
   menus: false,
   small: {
-    when: 'always',
+    when: 'goal', // fijo le cuesta FPS y latencia al juego: hay que activarlo a sabiendas
     key: { modifiers: 1, vk: 80, label: 'Alt + P' },
     items: [{ id: 's1', type: 'session', who: 'me', fields: ['rank', 'mmr', 'net', 'record'], x: 0, y: 1, size: 1, bg: 0.6 }],
   },

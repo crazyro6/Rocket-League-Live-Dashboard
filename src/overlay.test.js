@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 
 globalThis.document = { documentElement: {} }
 globalThis.localStorage = { getItem: () => 'es', setItem() {} }
-const { DEFAULT_OVERLAY, buildModel, isShown, newItem, pressKey } = await import('./overlayModel.js')
+const { DEFAULT_OVERLAY, LAYERS, buildModel, isShown, newItem, pressKey } = await import('./overlayModel.js')
 
 const off = { flipped: false, goal: false }
 
 test('the small one stays until its shortcut hides it; the full one comes with goals or its shortcut', () => {
+  for (const l of LAYERS) assert.equal(isShown(DEFAULT_OVERLAY[l].when, off), false) // de serie, nada mientras se juega
   assert.equal(isShown('always', off), true)
   const hidden = pressKey('always', off)
   assert.equal(isShown('always', hidden), false)
