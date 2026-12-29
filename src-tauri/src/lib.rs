@@ -17,6 +17,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
@@ -134,6 +135,39 @@ fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, St
   let file = app.path().download_dir().map_err(|e| e.to_string())?.join(name);
   recorder::write_file(&file, &text).map_err(|e| e.to_string())?;
   Ok(file)
+}
+
+// --- Actualizar ---
+// Descarga la última versión, comprueba su firma y la instala sin ventanas. No vuelve si va bien:
+// la app se cierra y el instalador la abre otra vez. `on_progress` recibe el porcentaje.
+#[tauri::command]
+async fn update_install(app: AppHandle, on_progress: Channel<u64>) -> Result<(), String> {
+  let handle = app.clone();
+  let update = app
+    .updater_builder()
+    // Los argumentos los ponemos aquí: el plugin repetiría --minimized y no se vería la ventana.
+    .restart_after_install(false)
+    .installer_args(["/R", "/NS"]) // abrirla al acabar, y no volver a poner el acceso directo del escritorio
+    .on_before_exit(move || {
+      let _ = handle.save_window_state(WINDOW_STATE);
+      handle.cleanup_before_exit();
+    })
+    .build()
+    .map_err(|e| e.to_string())?
+    .check()
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("no update")?;
+  let (mut done, mut last) = (0, 0);
+  let progress = |chunk: usize, total: Option<u64>| {
+    done += chunk as u64;
+    let percent = done * 100 / total.unwrap_or(0).max(done).max(1);
+    if total.is_some() && percent != last {
+      last = percent;
+      let _ = on_progress.send(percent);
+    }
+  };
+  update.download_and_install(progress, || {}).await.map_err(|e| e.to_string())
 }
 
 // --- MMR sin ventana ---
@@ -285,6 +319,7 @@ pub fn run() {
     .plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app, true)))
     .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
     .plugin(tauri_plugin_opener::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
     .manage(Recorder::new())
     .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None), overlay: AtomicBool::new(false) })
@@ -337,7 +372,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, ranks::rank_lookup, ranks::rank_profile, ranks::rank_token_check, ranks::rank_player_id, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, update_install, ranks::rank_lookup, ranks::rank_profile, ranks::rank_token_check, ranks::rank_player_id, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

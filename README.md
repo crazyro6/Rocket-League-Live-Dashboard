@@ -41,7 +41,8 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 **En segundo plano**
 - Al cerrar la ventana sigue junto al reloj, apuntando tus partidas. Clic derecho en su icono y
   **Salir** para cerrarla del todo.
-- Avisa cuando hay una versión nueva. Nunca instala nada sola.
+- Avisa cuando hay una versión nueva. Si pulsas **Actualizar**, la descarga, la instala y se vuelve a
+  abrir sola.
 
 | Perfil | Historial |
 |---|---|
@@ -161,7 +162,7 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
   - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
   - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
     (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
-  - `profile.js` y `updates.js`: la pestaña Perfil y el aviso de versión nueva.
+  - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
 - **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
 - **`server/`**: el servidor de rangos, también en Rust.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
@@ -185,6 +186,10 @@ grabado en la bandeja en `pending.json` hasta que se abre la ventana.
    prueba y publica la release, con el archivo llamado exactamente `RL-Match-Pulse-setup.exe`: la
    web y el aviso de la app enlazan a ese nombre. Para verla antes en borrador, sin etiqueta:
    **Actions → Instalador → Run workflow**.
+
+   La release lleva también `latest.json`, de donde se actualiza la app. Va firmada con el secreto
+   `TAURI_SIGNING_PRIVATE_KEY`, que es la pareja de `pubkey` en `tauri.conf.json`. **Si esa clave se
+   pierde, las apps instaladas ya no aceptan más actualizaciones** y hay que reinstalar a mano.
 3. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
    versión al compilarse.
 
@@ -194,6 +199,13 @@ La primera versión, una web local con Node, está en el historial, en el commit
 ## Apoyar el proyecto
 
 La app es gratis. Si te gusta, puedes [invitarme a un café en Ko-fi](https://ko-fi.com/roypara).
+
+## Licencia
+
+El código es [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo si mantienes el aviso de copyright.
+
+No entran en la licencia, porque son de otros: los iconos de rango (`public/ranks/`) y las imágenes del
+juego (`public/hud.webp` y las capturas), de Epic Games; y el botón de Ko-fi (`public/kofi.png`).
 
 ## Aviso legal
 

@@ -3,6 +3,7 @@ name = "rl-match-pulse"
 version = "0.6.0"
 description = "Rocket League live dashboard"
 edition = "2024"
+license = "MIT"
 
 [lib]
 name = "app_lib"
@@ -20,6 +21,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-window-state = "2"
 tokio = { version = "1", features = ["sync", "time"] }
 
