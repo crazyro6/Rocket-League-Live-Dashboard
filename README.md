@@ -178,11 +178,12 @@ grabado en la bandeja en `pending.json` hasta que se abre la ventana.
 ### Publicar una versión
 
 1. Cambia la versión en `package.json`, `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`.
-2. Con el cambio en `main`, en GitHub: **Actions → Instalador → Run workflow**. Compila el instalador
-   en Windows y deja la release `vX.Y.Z` en borrador, con el archivo llamado exactamente
-   `RL-Match-Pulse-setup.exe`: la web y el aviso de la app enlazan a ese nombre.
-3. Escribe las novedades en el borrador y publícalo.
-4. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
+2. Con el cambio en `main`, crea la etiqueta con las novedades como mensaje y súbela:
+   `git tag -a vX.Y.Z -F novedades.md && git push origin vX.Y.Z`. GitHub compila el instalador, lo
+   prueba y publica la release, con el archivo llamado exactamente `RL-Match-Pulse-setup.exe`: la
+   web y el aviso de la app enlazan a ese nombre. Para verla antes en borrador, sin etiqueta:
+   **Actions → Instalador → Run workflow**.
+3. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
    versión al compilarse.
 
 La primera versión, una web local con Node, está en el historial, en el commit
