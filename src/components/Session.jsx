@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import Sparkline from './Sparkline'
 import { t, getLang } from '../i18n'
+import { signed as fmtDelta, streakOf } from '../match'
 import { PLAYLISTS, isMmrPending, resetSession, useSession } from '../session'
 
 // Barra lateral de la sesión. Aparte y con memo: solo cambia al acabar una partida o
@@ -14,18 +15,9 @@ export default memo(function Session({ now, onOpenHistory }) {
   const activeMmr = mmrActivePlaylist != null ? mmrSession[mmrActivePlaylist] : null
   const mmrTotal = activeMmr ? activeMmr.current - activeMmr.start : 0
   const sessionPlaylistLabel = PLAYLISTS.find((p) => p.id === mmrActivePlaylist)?.label || ''
-  const fmtDelta = (n) => `${n > 0 ? '+' : ''}${n}`
   const sign = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '')
 
-  let streakType = null
-  let streakCount = 0
-  for (const match of sessionHistory) {
-    if (match.result !== 'W' && match.result !== 'L') break
-    if (!streakType) streakType = match.result
-    if (match.result !== streakType) break
-    streakCount++
-  }
-
+  const { type: streakType, count: streakCount } = streakOf(sessionHistory)
   const totalGames = sessionHistory.length
   const decided = wins + losses
   const winRate = decided > 0 ? Math.round((wins / decided) * 100) : 0

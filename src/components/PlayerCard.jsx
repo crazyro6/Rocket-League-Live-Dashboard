@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { t } from '../i18n'
+import { hasRankIcon, rankOf } from '../match'
 
 const PLATFORM_LABEL = { epic: 'Epic', steam: 'Steam', psn: 'PSN', playstation: 'PSN', ps4: 'PSN', ps5: 'PSN', xbox: 'Xbox', xboxone: 'Xbox', xbl: 'Xbox', switch: 'Switch', nintendo: 'Switch' }
 
@@ -18,18 +19,11 @@ const Stat = ({ value, label }) => (
 // `lang` is only there to repaint on a language change.
 function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, showBoost, showCareer, limited, isBot }) {
   const team = player.TeamNum === 0 ? 'blue' : 'orange'
-  const seg = profile?.segments?.find((s) => s.type === 'playlist' && s.attributes?.playlistId === playlistId)
-  const tier = seg?.stats?.tier?.metadata?.name
-  const division = seg?.stats?.division?.metadata?.name
-  const mmr = seg?.stats?.rating?.value
+  const { tier, tierValue, iconUrl, division, mmr, career } = rankOf(profile, playlistId)
   // Local icons keyed by tier value (0 unranked, 1-18 Bronze I..Champion III,
   // 19-21 GC I-III, 22 SSL): tracker.gg's CDN only has the pre-2020 GC art and
   // no GC II/III, and local files cost no requests. Falls back to its URL.
-  const tierValue = seg?.stats?.tier?.value
-  const icon = Number.isInteger(tierValue) && tierValue >= 0 && tierValue <= 22
-    ? `${import.meta.env.BASE_URL}ranks/${tierValue}.png`
-    : seg?.stats?.tier?.metadata?.iconUrl
-  const career = profile?.segments?.find((s) => s.type === 'overview')?.stats
+  const icon = hasRankIcon(tierValue) ? `${import.meta.env.BASE_URL}ranks/${tierValue}.png` : iconUrl
   const boost = Math.max(0, Math.min(100, Math.round(num(player.Boost))))
 
   let rankText

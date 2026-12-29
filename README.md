@@ -29,6 +29,13 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 - Una sesión termina tras 2 horas sin jugar (se puede cambiar) o al pulsar **Nueva**.
 - En **Ajustes → Sesión** se exporta e importa todo, favoritos incluidos, para cambiar de PC.
 
+**Overlay**
+- Tus datos por encima del juego: uno pequeño, siempre a la vista, y uno completo que sale con cada
+  gol y se va al reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
+- En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
+  elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
+- Viene apagado. El juego tiene que estar en modo sin bordes.
+
 **En segundo plano**
 - Al cerrar la ventana sigue junto al reloj, apuntando tus partidas. Clic derecho en su icono y
   **Salir** para cerrarla del todo.
@@ -97,6 +104,9 @@ bandeja, en un PC con un i5-14600KF. Rocket League gastaba a la vez 1,8 núcleos
 | Ventana a la vista | 2,6 % de un núcleo | 6,2 % | 90 MB |
 | En la bandeja | 0,1 % de un núcleo | 1,3 % | 4-6 MB |
 
+Con el overlay encendido y la ventana cerrada, durante la partida: 0,3 % de un núcleo y unos 80 MB,
+medido con mensajes simulados de un 2v2. Al cerrar el juego vuelve a los 4-6 MB.
+
 Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
 cifras al azar con ráfagas tan cortas.
 
@@ -105,6 +115,7 @@ Para que siga así:
 - Nada de animaciones continuas: obligan a redibujar a los hercios del monitor.
 - Los mensajes del juego se leen al momento, pero se pasan a la ventana agrupados (10, 4 o 1 vez
   por segundo, según **Ajustes → Rendimiento**).
+- El overlay son ventanas nativas con una imagen fija, que solo se cambia cuando cambia un dato.
 - Sin GPU y con prioridad por debajo de lo normal: lo primero es el juego.
 
 ## Desarrollo
@@ -128,11 +139,14 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 - **`src-tauri/src/`**, lo que un navegador no puede hacer:
   - `recorder.rs` se conecta al juego y graba siempre. Con ventana, le pasa lo nuevo; sin ella,
     guarda un resumen con la hora de cada cosa.
+  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos.
   - `lib.rs`: ventana, bandeja, archivos, y leer tu MMR tras cada partida cuando no hay ventana.
 - **`src/`**, todo lo demás:
   - `App.jsx` interpreta los mensajes del juego.
   - `session.js` lleva la sesión en curso, y `sessions.js` el historial y la copia de seguridad.
   - `prime.js` habla con Prime, y `ranks.js` decide a quién preguntar.
+  - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
+    (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
   - `profile.js` y `updates.js`: la pestaña Perfil y el aviso de versión nueva.
 - **`server/`**: el servidor de rangos. Usa el mismo `prime.js`.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).

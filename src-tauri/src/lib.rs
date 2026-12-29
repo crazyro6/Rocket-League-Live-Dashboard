@@ -1,7 +1,9 @@
 // Lo que el navegador no puede: grabar la partida (recorder.rs), el curl del sistema
 // para tracker.gg, guardar las sesiones en disco y vivir en la bandeja del sistema.
+mod overlay;
 mod recorder;
 
+use overlay::Overlay;
 use recorder::{Message, Recorder, now_ms};
 use serde::Deserialize;
 use std::io::Write;
@@ -25,6 +27,7 @@ struct AppState {
   // Arrancó con Windows: la ventana solo se abre para leer los ajustes, sin enseñarse.
   boot_hidden: AtomicBool,
   mmr_source: Mutex<Option<MmrSource>>,
+  overlay: AtomicBool,
 }
 
 struct TrayMenu {
@@ -51,10 +54,14 @@ struct Prefs {
   tray_open: String,
   tray_quit: String,
   mmr_source: Option<MmrSource>,
+  // Los atajos del overlay (pequeño y completo), o nada si está apagado.
+  overlay: Option<[overlay::Key; 2]>,
 }
 
 #[tauri::command]
-fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<'_, Recorder>, menu: State<'_, TrayMenu>, prefs: Prefs) {
+fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<'_, Recorder>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
+  state.overlay.store(prefs.overlay.is_some(), Relaxed);
+  overlay.set_keys(prefs.overlay);
   recorder.interval_ms.store(prefs.interval_ms, Relaxed);
   recorder.port.store(prefs.port, Relaxed);
   state.close_to_tray.store(prefs.close_to_tray, Relaxed);
@@ -77,6 +84,31 @@ fn attach(recorder: State<'_, Recorder>, on_messages: Channel<Vec<Message>>) -> 
 #[tauri::command]
 fn confirm(recorder: State<'_, Recorder>) {
   recorder.confirm();
+}
+
+// --- Overlay (overlay.rs) ---
+// Los píxeles van tal cual en el cuerpo, y lo demás en la cabecera "overlay".
+#[tauri::command]
+fn overlay_paint(overlay: State<'_, Overlay>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+  let spec = request.headers().get("overlay").and_then(|h| h.to_str().ok()).ok_or("no header")?;
+  let tauri::ipc::InvokeBody::Raw(rgba) = request.body() else { return Err("not raw".into()) };
+  overlay.paint(overlay::Paint::new(spec, rgba).ok_or("bad image")?);
+  Ok(())
+}
+
+#[tauri::command]
+fn overlay_keep(overlay: State<'_, Overlay>, ids: Vec<String>) {
+  overlay.keep(ids);
+}
+
+#[tauri::command]
+fn overlay_game(overlay: State<'_, Overlay>) -> Option<overlay::Size> {
+  overlay.game()
+}
+
+#[tauri::command]
+fn overlay_key_free(key: overlay::Key) -> bool {
+  overlay::key_is_free(key)
 }
 
 // --- Historial de sesiones: un JSON en la carpeta de datos de la app ---
@@ -204,6 +236,7 @@ fn watch_mmr(app: &AppHandle) {
   let (mut last_poll, mut last_mmr, mut settled) = (0, String::new(), 0);
   loop {
     std::thread::sleep(Duration::from_secs(5));
+    keep_overlay_alive(app);
     let recorder = app.state::<Recorder>();
     let Some((start, end)) = recorder.unattended_match() else { continue };
     let now = now_ms();
@@ -254,9 +287,10 @@ fn open_main(app: &AppHandle, visible: bool) {
       let config = app.config().app.windows.first()?;
       let builder = WebviewWindowBuilder::from_config(&app, config).ok()?;
       // Una página nueva (recarga, modo demo) no hereda el canal de la anterior.
-      builder.on_page_load(|window, payload| if payload.event() == PageLoadEvent::Started { window.state::<Recorder>().detach() }).build().ok()
+      builder.on_page_load(|window, payload| if payload.event() == PageLoadEvent::Started { detach(window.app_handle()) }).build().ok()
     });
     if let Some(window) = window && visible {
+      set_webview_awake(&window, true);
       let _ = window.show();
       let _ = window.unminimize();
       let _ = window.set_focus();
@@ -264,9 +298,39 @@ fn open_main(app: &AppHandle, visible: bool) {
   });
 }
 
-fn close_main(app: &AppHandle) {
+// La página que recibía los mensajes y pintaba el overlay ya no está.
+fn detach(app: &AppHandle) {
   app.state::<Recorder>().detach();
+  app.state::<Overlay>().keep(vec![]);
+}
+
+// Lo que sale en el overlay lo decide y lo dibuja el front, así que con el juego abierto hace
+// falta la ventana aunque no se vea. Con el juego cerrado se destruye, como siempre.
+fn overlay_needs_window(app: &AppHandle) -> bool {
+  app.state::<AppState>().overlay.load(Relaxed) && app.state::<Recorder>().connected()
+}
+
+fn keep_overlay_alive(app: &AppHandle) {
+  if app.state::<AppState>().boot_hidden.load(Relaxed) {
+    return; // aún está leyendo los ajustes
+  }
+  match (app.get_webview_window("main"), overlay_needs_window(app)) {
+    (None, true) => open_main(app, false),
+    (Some(window), false) if !window.is_visible().unwrap_or(true) => close_main(app),
+    _ => {}
+  }
+}
+
+fn close_main(app: &AppHandle) {
   app.state::<AppState>().minimized.store(false, Relaxed);
+  if overlay_needs_window(app) {
+    if let Some(window) = app.get_webview_window("main") {
+      let _ = window.hide();
+      set_webview_awake(&window, false);
+    }
+    return;
+  }
+  detach(app);
   if let Some(window) = app.get_webview_window("main") {
     let _ = window.destroy();
   }
@@ -296,7 +360,8 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
     .manage(Recorder::new())
-    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None) })
+    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None), overlay: AtomicBool::new(false) })
+    .manage(Overlay::default())
     .setup(|app| {
       let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
       let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -320,6 +385,8 @@ pub fn run() {
       std::thread::spawn(move || handle.state::<Recorder>().run());
       let handle = app.handle().clone();
       std::thread::spawn(move || watch_mmr(&handle));
+      let handle = app.handle().clone();
+      std::thread::spawn(move || handle.state::<Overlay>().run(&handle));
       open_main(app.handle(), !std::env::args().any(|a| a == "--minimized"));
       Ok(())
     })
@@ -342,7 +409,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, tracker_fetch])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, tracker_fetch, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

@@ -1,9 +1,5 @@
 import { t } from '../i18n'
-
-const fmtClock = (s) => {
-  const t = Math.max(0, Math.floor(typeof s === 'number' ? s : 0))
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
-}
+import { fmtClock } from '../match'
 
 // "Stadium_P" / "Cosmic_Night_P" -> "Stadium" / "Cosmic Night"
 const arenaName = (a) => (a || '').replace(/_P$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')

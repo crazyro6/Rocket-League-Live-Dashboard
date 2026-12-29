@@ -17,6 +17,8 @@ import { loaded, saved } from './sessions'
 import { DOWNLOAD_URL, NEWS_URL, checkOnOpen, dismissUpdate, useUpdate } from './updates'
 import { lookupRanks, rememberMe } from './ranks'
 import { skillsProfile } from './prime'
+import { isBotId } from './match'
+import { feedOverlay, overlayGoal, refreshOverlay, startOverlay } from './overlay'
 
 // StatfeedEvent names we surface in the live feed (keyed lowercase). Goals are
 // handled via the richer GoalScored event; assists/shots/etc. are too noisy.
@@ -73,6 +75,7 @@ function App() {
   useEffect(() => { if (!DEMO) checkOnOpen() }, [])
   useEffect(() => {
     pushPrefs()
+    refreshOverlay()
     document.addEventListener('visibilitychange', pushPrefs)
     return () => document.removeEventListener('visibilitychange', pushPrefs)
   }, [settings, lang])
@@ -135,6 +138,7 @@ function App() {
     // --- Current match ---
     let latestStateData = null
     let latestStateAt = 0
+    let inMatch = false                  // for the overlay: nothing to show in the menus
     let firstStateAt = 0
     let currentMatchKey = ''
     let lastMatchSignature = ''
@@ -277,9 +281,6 @@ function App() {
       }
       return PLATFORM_MAP[platformRaw] || platformRaw
     }
-
-    // Bots have no real account ("Unknown|0|0"): tracker.gg can't know them.
-    const isBotId = (pid) => /^unknown\|/i.test(pid) || pid.split('|')[1] === '0'
 
     // rocket-league.com URL needs SteamID64 for steam, display name otherwise
     const getTrackerIdentifier = (player, platform) => {
@@ -444,6 +445,8 @@ function App() {
         case 'Connected':
         case 'Disconnected':
           newMatch()
+          inMatch = false
+          overlayGoal(false)
           currentMatchKey = ''
           if (!old) {
             setConnected(message.Event === 'Connected')
@@ -454,6 +457,7 @@ function App() {
         case 'MatchCreated':
         case 'MatchInitialized':
           newMatch()
+          overlayGoal(false)
           currentMatchKey = data?.MatchGuid || `match-${at}`
           fetchedSet.clear()
           nextTry.clear()
@@ -462,7 +466,8 @@ function App() {
           setPlaylistPick(null)
           break
 
-        case 'RoundStarted':
+        case 'RoundStarted': // also after each goal, when the countdown ends
+          overlayGoal(false)
           roundStarted = true
           matchStartedAt ||= at
           currentMatchKey = matchKey
@@ -473,6 +478,7 @@ function App() {
 
         // Live feed: goals (rich) + selected statfeed events.
         case 'GoalScored': {
+          if (!old) overlayGoal(true)
           const { Scorer: scorer, Assister: assister, GoalSpeed: speed } = data || {}
           if (!scorer?.Name) break
           pushFeedEvent({
@@ -501,6 +507,7 @@ function App() {
         }
 
         case 'MatchEnded': {
+          overlayGoal(false)
           const teams = Array.isArray(data?.Teams) ? data.Teams : latestStateData?.Game?.Teams || []
           const players = Array.isArray(data?.Players) ? data.Players : latestStateData?.Players || []
           const blueScore = Math.max(teams.find((t) => t.TeamNum === 0)?.Score ?? 0, peakBlue)
@@ -520,6 +527,8 @@ function App() {
         }
 
         case 'MatchDestroyed': {
+          inMatch = false
+          overlayGoal(false)
           const hadStarted = roundStarted || peakBlue > 0 || peakOrange > 0
           const players = latestStateData?.Players || []
           const team = myTeamIn(players)
@@ -536,6 +545,7 @@ function App() {
         case 'UpdateState': {
           if (!data) break
           latestStateData = data
+          inMatch = true
           latestStateAt = at
           firstStateAt ||= at
           matchSeenAt ||= at
@@ -582,6 +592,7 @@ function App() {
           console.warn('Message ignored:', msg?.Event, err)
         }
       }
+      feedOverlay({ match: inMatch ? latestStateData : null })
       paint()
       lookupNext()
     }
@@ -589,6 +600,7 @@ function App() {
     let stopDemo = null
     // Deferred so that React's double mount in development only attaches once.
     const start = setTimeout(() => {
+      startOverlay().catch((err) => console.warn('overlay:', err))
       if (DEMO) {
         stopDemo = startDemo((msg) => handleBatch([{ at: Date.now(), old: false, msg }]))
         return
@@ -617,6 +629,9 @@ function App() {
   }, [])
 
   const selectedPlaylistId = playlistPick ?? detectedPlaylistId ?? 11
+  useEffect(() => {
+    feedOverlay({ profiles: trackerProfiles, me: myPrimaryId, playlistId: selectedPlaylistId, feed: eventFeed })
+  }, [trackerProfiles, myPrimaryId, selectedPlaylistId, eventFeed, lang])
   const limited = trackerLimitedUntil > now
   const limitedMins = Math.max(1, Math.ceil((trackerLimitedUntil - now) / 60000))
 
@@ -642,7 +657,7 @@ function App() {
             showCareer={settings.showCareer}
             limited={limited}
             lang={lang}
-            isBot={!p.PrimaryId || /^unknown\|/i.test(p.PrimaryId) || p.PrimaryId.split('|')[1] === '0'}
+            isBot={isBotId(p.PrimaryId)}
           />
         ))}
     </div>

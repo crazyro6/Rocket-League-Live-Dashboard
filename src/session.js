@@ -41,6 +41,7 @@ function load() {
 let session = load()
 const subs = new Set()
 export const getSession = () => session
+export const onSessionChange = (cb) => subs.add(cb)
 export const useSession = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, getSession)
 
 function commit(next) {

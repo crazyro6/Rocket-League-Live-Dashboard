@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from './i18n.js'
 import { getMmrSource } from './ranks.js'
+import { DEFAULT_OVERLAY } from './overlayModel.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
@@ -16,6 +17,7 @@ const DEFAULTS = {
   showSession: true,
   idleHours: 2, // sin jugar, para dar la sesión por terminada; 0 = nunca
   statsPort: 49123,
+  overlay: DEFAULT_OVERLAY, // src/overlayModel.js
 }
 export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
 
@@ -23,7 +25,7 @@ function load() {
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* corrupto: valores por defecto */ }
   const out = { ...DEFAULTS }
-  for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
+  for (const k of Object.keys(DEFAULTS)) if (saved[k] !== null && typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
   if (!(out.refresh in REFRESH_MS)) out.refresh = DEFAULTS.refresh
   return out
 }
@@ -39,15 +41,16 @@ export function setSetting(key, value) {
 }
 export const useSettings = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, getSettings)
 
-// Pasa a Rust lo que le toca. Sin nadie mirando, basta con un lote por segundo.
+// Pasa a Rust lo que le toca. Sin nadie mirando (ni overlay), basta con un lote por segundo.
 export const pushPrefs = () => invoke('set_prefs', {
   prefs: {
-    intervalMs: document.hidden ? REFRESH_MS.saver : REFRESH_MS[settings.refresh],
+    intervalMs: document.hidden && !settings.overlay.on ? REFRESH_MS.saver : REFRESH_MS[settings.refresh],
     port: settings.statsPort,
     closeToTray: settings.closeToTray,
     alwaysOnTop: settings.alwaysOnTop,
     trayOpen: t('tray.open'),
     trayQuit: t('tray.quit'),
     mmrSource: getMmrSource(),
+    overlay: settings.overlay.on ? [settings.overlay.small.key, settings.overlay.full.key] : null,
   },
 })

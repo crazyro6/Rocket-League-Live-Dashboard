@@ -10,40 +10,12 @@ import { exportBackup, importBackup, useSessions } from '../sessions'
 import { KOFI_URL, REPO_URL, checkForUpdate } from '../updates'
 import { addFavorites, forgetPlayer, useChosenPlayer, useFavorites } from '../profile'
 import { PlayerForm } from './Profile'
+import OverlaySettings from './OverlaySettings'
+import { Choice, Row, Switch } from './SettingRows'
 import { getPrimeToken, setPrimeToken, testPrimeToken } from '../ranks'
 
-const SECTIONS = ['general', 'profile', 'panel', 'performance', 'ranks', 'session', 'game', 'about']
+const SECTIONS = ['general', 'profile', 'panel', 'overlay', 'performance', 'ranks', 'session', 'game', 'about']
 const PRIME_URL = 'https://prime.rocketplanet.gg/access'
-
-function Row({ label, help, children }) {
-  return (
-    <div className="set-row">
-      <div><div className="set-label">{label}</div>{help && <p>{help}</p>}</div>
-      <div className="set-control">{children}</div>
-    </div>
-  )
-}
-
-function Switch({ label, help, checked, onChange, disabled }) {
-  return (
-    <label className="set-row">
-      <div><div className="set-label">{label}</div>{help && <p>{help}</p>}</div>
-      <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-    </label>
-  )
-}
-
-function Choice({ label, help, value, options, onChange }) {
-  return (
-    <Row label={label} help={help}>
-      <div className="tabs" role="group" aria-label={label}>
-        {options.map(([v, text]) => (
-          <button key={v} type="button" className={v === value ? 'tab active' : 'tab'} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>
-        ))}
-      </div>
-    </Row>
-  )
-}
 
 function Autostart() {
   const [on, setOn] = useState(null) // null = sin leer todavía
@@ -190,7 +162,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
   const toggle = (key) => ({ label: t(`set.${key}`), help: t(`set.${key}.help`), checked: settings[key], onChange: (v) => setSetting(key, v) })
 
   return (
-    <main className="settings" id="settings">
+    <main className={section === 'overlay' ? 'settings wide' : 'settings'} id="settings">
       <nav className="set-nav" aria-label={t('settings.open')}>
         {SECTIONS.map((s) => (
           <button key={s} type="button" className={s === section ? 'active' : ''} aria-current={s === section ? 'page' : undefined} onClick={() => setSection(s)}>{t(`set.sec.${s}`)}</button>
@@ -217,6 +189,8 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           <Switch {...toggle('showFeed')} />
           <Switch {...toggle('showSession')} />
         </>}
+
+        {section === 'overlay' && <OverlaySettings overlay={settings.overlay} />}
 
         {section === 'performance' && <>
           <Choice label={t('set.refresh')} help={t('set.refresh.help')} value={settings.refresh} onChange={(v) => setSetting('refresh', v)}

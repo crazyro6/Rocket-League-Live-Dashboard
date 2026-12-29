@@ -266,6 +266,10 @@ impl Recorder {
     self.flush();
   }
 
+  pub fn connected(&self) -> bool {
+    self.inner.lock().unwrap().connected
+  }
+
   fn flush(&self) {
     let mut inner = self.inner.lock().unwrap();
     let Some(sink) = inner.sink.clone() else { return };
