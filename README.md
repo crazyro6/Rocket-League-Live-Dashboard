@@ -33,6 +33,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 - Tus datos por encima del juego: uno pequeño y uno completo, que salen con cada gol y se van al
   reanudarse. Cada uno tiene su atajo (**Alt + P** y **Alt + O**, se pueden cambiar).
 - Se pueden dejar siempre a la vista. Al activarlo, la app avisa de lo que cuesta y pide confirmarlo.
+- En los menús del juego también: tu sesión y los jugadores de la última partida. Se puede quitar.
 - En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
   elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
 - Viene apagado. El juego tiene que estar en modo sin bordes.
@@ -41,7 +42,8 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 **En segundo plano**
 - Al cerrar la ventana sigue junto al reloj, apuntando tus partidas. Clic derecho en su icono y
   **Salir** para cerrarla del todo.
-- Avisa cuando hay una versión nueva. Nunca instala nada sola.
+- Avisa cuando hay una versión nueva. Si pulsas **Actualizar**, la descarga, la instala y se vuelve a
+  abrir sola.
 
 | Perfil | Historial |
 |---|---|
@@ -54,14 +56,12 @@ Necesita Windows 10 u 11.
 1. Descarga el instalador y ábrelo. No está firmado, así que Windows avisará: **Más información →
    Ejecutar de todas formas**.
 2. Con Rocket League cerrado, edita `TAGame\Config\DefaultStatsAPI.ini` en la carpeta donde está
-   instalado el juego y deja estas dos líneas así:
-
-   ```ini
-   Port=49123
-   PacketSendRate=30
-   ```
+   instalado el juego y cambia `PacketSendRate=0` por `PacketSendRate=30`. Lo demás déjalo como está.
 
 3. Abre el juego y entra en una partida. La app se conecta sola.
+
+La primera vez, la app pregunta el idioma y guía por estos pasos. Para volver a verlos:
+**Ajustes → Acerca de → Guía de inicio**.
 
 Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
 
@@ -69,7 +69,7 @@ Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
 
 | Qué pasa | Qué hacer |
 |---|---|
-| No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que tenga los mismos valores. |
+| No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que ahí también ponga `PacketSendRate=30`, y que `Port` sea el mismo que en **Ajustes → Conexión con el juego** (49123). |
 | Un jugador sale «Sin datos de rango» | Prime no lo encuentra. En Switch es lo normal. |
 | La app cree que eres otro jugador | Pulsa **Soy yo** en tu tarjeta. Se queda guardado. |
 | El cambio de MMR sale como `…` | El juego tarda alrededor de un minuto en actualizarlo. |
@@ -106,8 +106,8 @@ bandeja, en un PC con un i5-14600KF. Rocket League gastaba a la vez 1,8 núcleos
 | Ventana a la vista | 2,6 % de un núcleo | 6,2 % | 90 MB |
 | En la bandeja | 0,1 % de un núcleo | 1,3 % | 4-6 MB |
 
-Con el overlay encendido y la ventana cerrada, durante la partida: 0,3 % de un núcleo y unos 80 MB,
-medido con mensajes simulados de un 2v2. Al cerrar el juego vuelve a los 4-6 MB.
+Con el overlay encendido y la ventana cerrada, durante la partida: unos 10 MB y 0,5 % de un núcleo,
+medido con un 2v2 simulado en un Windows de GitHub Actions, con el turbo a la vista.
 
 Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, Radeon RX 9060 XT):
 
@@ -126,7 +126,7 @@ Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal d
 cifras al azar con ráfagas tan cortas.
 
 Para que siga así:
-- En la bandeja no hay ventana: se destruye entera y solo queda Rust grabando.
+- En la bandeja no hay ventana: se destruye entera, y Rust sigue contando y guardando.
 - Nada de animaciones continuas: obligan a redibujar a los hercios del monitor.
 - Los mensajes del juego se leen al momento, pero se pasan a la ventana agrupados (10, 4 o 1 vez
   por segundo, según **Ajustes → Rendimiento**).
@@ -143,7 +143,7 @@ de Visual Studio con C++.
 | `npm install` | Dependencias |
 | `npm run dev` | Abre la app con recarga en caliente |
 | `npm test` y `npm run lint` | Tests de JavaScript y ESLint |
-| `cargo test --lib` (en `src-tauri/`) | Tests de Rust |
+| `cargo test --lib` (en `src-tauri/`) | Tests de Rust de la app; en `core/`, `prime/` y `server/`, los suyos con `cargo test` |
 | `npm run app` | Instalador, en `src-tauri/target/release/bundle/nsis/` |
 
 Para probar una compilación sin chocar con la app instalada, dale otra identidad:
@@ -151,23 +151,30 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 
 ### Cómo está organizado
 
+- **`core/`**: la partida (quién eres, el modo, quién gana), la sesión, el MMR, el historial con su
+  copia de seguridad, a quién pedirle los rangos y cuándo, qué enseña el overlay y dónde va cada cosa,
+  y el modo demo. En Rust, sin pantalla, red ni reloj propios: la app lo usa tal cual y la demo de la
+  web, compilado a WebAssembly.
 - **`src-tauri/src/`**, lo que un navegador no puede hacer:
-  - `recorder.rs` se conecta al juego y graba siempre. Con ventana, le pasa lo nuevo; sin ella,
-    guarda un resumen con la hora de cada cosa.
-  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos.
-  - `lib.rs`: ventana, bandeja, archivos, y leer tu MMR tras cada partida cuando no hay ventana.
-- **`src/`**, todo lo demás:
-  - `App.jsx` interpreta los mensajes del juego.
-  - `session.js` lleva la sesión en curso, y `sessions.js` el historial y la copia de seguridad.
-  - `prime.js` habla con Prime, y `ranks.js` decide a quién preguntar.
-  - `overlayModel.js` decide qué enseña cada elemento del overlay y cuándo, `overlayDraw.js` lo dibuja
-    (también en el editor de los ajustes) y `overlay.js` se lo manda a Rust.
-  - `profile.js` y `updates.js`: la pestaña Perfil y el aviso de versión nueva.
-- **`server/`**: el servidor de rangos. Usa el mismo `prime.js`.
+  - `live.rs` se conecta al juego y se lo pasa a `core/`, haya ventana o no. Lo guarda en disco y,
+    si hay ventana, le manda lo que ha cambiado.
+  - `overlay.rs`: las ventanas del overlay encima del juego y sus atajos. Las pinta `draw.rs`, con
+    Direct2D.
+  - `ranks.rs` decide a quién preguntar los rangos: Prime, el servidor o tracker.gg.
+  - `lib.rs`: ventana, bandeja, archivos y actualizaciones.
+- **`src/`**, lo que se ve:
+  - `live.js` recibe lo que cambia en la partida, la sesión y el historial, y pide lo que haga falta.
+  - `welcome.js`: cuándo sale la guía de la primera vez y por qué paso va.
+  - `ranks.js` guarda tu token de Prime y quién eres; los rangos se los pide a Rust.
+  - `overlayModel.js`: lo que se puede elegir del overlay. El editor de los ajustes enseña lo que
+    pinta Rust, así que se ve igual que en el juego.
+  - `profile.js` y `updates.js`: la pestaña Perfil y las versiones nuevas (las instala `update_install`, en `lib.rs`).
+- **`prime/`**: hablar con Prime, en Rust. Lo usan la app y el servidor.
+- **`server/`**: el servidor de rangos, también en Rust.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
 
-Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y lo
-grabado en la bandeja en `pending.json` hasta que se abre la ventana.
+Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y la
+sesión en curso y quién eres en `session.json`.
 
 ### Decisiones que no se ven en el código
 
@@ -185,6 +192,10 @@ grabado en la bandeja en `pending.json` hasta que se abre la ventana.
    prueba y publica la release, con el archivo llamado exactamente `RL-Match-Pulse-setup.exe`: la
    web y el aviso de la app enlazan a ese nombre. Para verla antes en borrador, sin etiqueta:
    **Actions → Instalador → Run workflow**.
+
+   La release lleva también `latest.json`, de donde se actualiza la app. Va firmada con el secreto
+   `TAURI_SIGNING_PRIVATE_KEY`, que es la pareja de `pubkey` en `tauri.conf.json`. **Si esa clave se
+   pierde, las apps instaladas ya no aceptan más actualizaciones** y hay que reinstalar a mano.
 3. Recompila la [web de descarga](https://github.com/crazyro6/rl-pulse-landing-page), que lee la
    versión al compilarse.
 
@@ -194,6 +205,13 @@ La primera versión, una web local con Node, está en el historial, en el commit
 ## Apoyar el proyecto
 
 La app es gratis. Si te gusta, puedes [invitarme a un café en Ko-fi](https://ko-fi.com/roypara).
+
+## Licencia
+
+El código es [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo si mantienes el aviso de copyright.
+
+No entran en la licencia, porque son de otros: los iconos de rango (`public/ranks/`) y las imágenes del
+juego (`public/hud.webp` y las capturas), de Epic Games; y el botón de Ko-fi (`public/kofi.png`).
 
 ## Aviso legal
 

@@ -2,27 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from '../i18n'
 import { setSetting } from '../settings'
-import { demoProfile } from '../demo'
-import { resetLayer } from '../overlay'
-import { DEFAULT_OVERLAY, FIELDS, LAYERS, WHEN, WHO, buildModel, isShown, newItem } from '../overlayModel'
-import { drawElement } from '../overlayDraw'
+import { DEFAULT_OVERLAY, FIELDS, LAYERS, WHEN, WHO, newItem } from '../overlayModel'
 import { Choice, Row, Switch } from './SettingRows'
-
-// Una partida inventada, para colocar los elementos sin tener el juego abierto.
-const player = (Name, TeamNum, Score, Goals, Assists, Saves, Shots, Boost) => ({ Name, PrimaryId: `Epic|${Name}|0`, TeamNum, Score, Goals, Assists, Saves, Shots, Boost })
-const PLAYERS = [player('RocketFan', 0, 342, 2, 0, 1, 4, 64), player('Kairo', 0, 215, 0, 2, 2, 1, 33), player('Zephyr', 1, 268, 1, 0, 3, 3), player('Mako', 1, 154, 0, 1, 1, 2)]
-const SAMPLE = {
-  match: { Players: PLAYERS, Game: { Teams: [{ TeamNum: 0, Score: 2 }, { TeamNum: 1, Score: 1 }], TimeSeconds: 143 } },
-  profiles: Object.fromEntries(PLAYERS.map((p) => [p.PrimaryId, demoProfile(p.Name)])),
-  me: 'Epic|RocketFan|0',
-  playlistId: 11,
-  session: { history: ['W', 'W', 'L', 'W'].map((result) => ({ result })), mmrSession: { 11: { start: 997, current: 1015 } }, mmrActivePlaylist: 11, mmrSeries: { 11: [997, 1006, 997, 1006, 1015] } },
-  feed: [
-    { icon: '⚽', teamNum: 0, key: 'feed.goalAssist', params: { name: 'RocketFan', other: 'Kairo' }, detail: '104 km/h' },
-    { icon: '🧤', teamNum: 1, key: 'feed.save', params: { name: 'Zephyr' } },
-    { icon: '💥', teamNum: 0, key: 'feed.demolish', params: { name: 'Kairo', other: 'Mako' } },
-  ],
-}
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 // Se pega a los bordes y al centro al pasar cerca. `room`: lo que puede recorrer, en píxeles.
@@ -35,15 +16,24 @@ function Element({ item, stageH, dim, selected, onSelect, onChange, onRemove }) 
   const canvas = useRef(null)
   const box = useRef(null)
   const shown = { ...item, ...draft }
-  const model = buildModel(item, SAMPLE)
-  const key = JSON.stringify([model, shown.size, shown.bg, stageH])
+  const { type, who, fields } = item
+  const key = JSON.stringify([{ type, who, fields, size: shown.size, bg: shown.bg }, stageH])
+  const turn = useRef({ asked: 0, drawn: 0 })
+  // Lo pinta Rust, con una partida inventada: así se ve tal como sale en el juego.
   useEffect(() => {
-    const [model, size, bg, stageH] = JSON.parse(key)
+    const [item, stageH] = JSON.parse(key)
     if (!stageH) return
     const dpr = window.devicePixelRatio
-    drawElement(canvas.current, model, { bg, k: size * stageH / 1080 * dpr }).then(() => {
-      if (canvas.current) canvas.current.style.width = `${canvas.current.width / dpr}px`
-    })
+    const n = ++turn.current.asked
+    invoke('overlay_sample', { item: { id: '', x: 0, y: 0, ...item }, k: item.size * stageH / 1080 * dpr }).then((data) => {
+      if (!canvas.current || n < turn.current.drawn) return // ya hay uno más nuevo
+      turn.current.drawn = n
+      const width = new DataView(data).getUint32(0, true)
+      const image = new ImageData(new Uint8ClampedArray(data, 4), width)
+      Object.assign(canvas.current, { width, height: image.height })
+      canvas.current.style.width = `${width / dpr}px`
+      canvas.current.getContext('2d').putImageData(image, 0, 0)
+    }).catch((err) => console.warn('overlay:', err))
   }, [key])
 
   // mode: 'move' o 'size'. La esquina de cambiar el tamaño mira hacia el centro de la pantalla.
@@ -171,7 +161,7 @@ export default function OverlaySettings({ overlay }) {
   }
 
   const visible = useMemo(() => {
-    if (sim) return LAYERS.filter((l) => isShown(overlay[l].when, { flipped: false, goal: sim === 'goal' })).flatMap((l) => overlay[l].items.map((item) => ({ item, dim: true })))
+    if (sim) return LAYERS.filter((l) => overlay[l].when === 'always' || (overlay[l].when === 'goal' && sim === 'goal')).flatMap((l) => overlay[l].items.map((item) => ({ item, dim: true })))
     // Lo fijo del otro overlay se ve apagado, para no poner nada encima.
     return [...(overlay[other].when === 'always' ? overlay[other].items.map((item) => ({ item, dim: true })) : []), ...items.map((item) => ({ item, dim: false }))]
   }, [overlay, other, items, sim])
@@ -223,9 +213,9 @@ export default function OverlaySettings({ overlay }) {
       </div>
     </div>
 
-    <Choice label={t('ov.when')} help={t(`ov.when.${when}.help`, { key: key.label })} value={when} onChange={(v) => { if (v === 'always' && when !== v && !window.confirm(t('ov.when.always.confirm'))) return; resetLayer(layer); setLayerTo({ when: v }) }} options={WHEN.map((w) => [w, t(`ov.when.${w}`)])} />
+    <Choice label={t('ov.when')} help={t(`ov.when.${when}.help`, { key: key.label })} value={when} onChange={(v) => { if (v === 'always' && when !== v && !window.confirm(t('ov.when.always.confirm'))) return; setLayerTo({ when: v }) }} options={WHEN.map((w) => [w, t(`ov.when.${w}`)])} />
     <KeyPicker key={layer} label={t('ov.key')} help={t(`ov.key.${layer}`)} value={key} taken={overlay[other].key} onChange={(k) => setLayerTo({ key: k })} />
-    <Switch label={t('ov.menus')} help={t('ov.menus.help')} checked={overlay.menus} onChange={(menus) => set({ menus })} />
+    <Switch label={t('ov.menus')} help={t('ov.menus.help')} checked={overlay.inMenus} onChange={(inMenus) => set({ inMenus })} />
     <Row label={t('ov.reset')} help={t(`ov.reset.${layer}`)}>
       <button type="button" className="btn" onClick={() => { if (window.confirm(t('ov.reset.confirm'))) { setLayerTo({ items: DEFAULT_OVERLAY[layer].items }); setSelected(null) } }}>{t('ov.reset.do')}</button>
     </Row>

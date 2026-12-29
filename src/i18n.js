@@ -5,6 +5,28 @@ import { useSyncExternalStore } from 'react'
 const DICT = {
   en: {
     'lang.label': 'Language',
+    'wel.next': 'Next', 'wel.back': 'Back', 'wel.later': 'Do it later', 'wel.start': 'Start', 'wel.skip': 'Skip guide', 'wel.step': '{n} of {total}', 'wel.copy': 'Copy', 'wel.copied': 'Copied',
+    'wel.game': 'Connect the game',
+    'wel.game.help': 'Rocket League can send the app what happens in your match, but it comes turned off. You only do this once.',
+    'wel.game.1': 'With Rocket League closed, open this file in the folder where the game is installed:',
+    'wel.game.where': 'Where is that folder?',
+    'wel.game.epic': 'Epic: in your library, click the three dots on Rocket League, then Manage, and the folder icon next to Installation.',
+    'wel.game.steam': 'Steam: right-click Rocket League, then Manage → Browse local files.',
+    'wel.game.2': 'Find PacketSendRate, change the 0 to 30 and save. Leave the rest as it is:',
+    'wel.game.port': 'You changed the port in Settings, so set it here too:',
+    'wel.game.3': 'Open the game and join a match. The app connects by itself, and you will see it here:',
+    'wel.game.on': 'Connected to the game', 'wel.game.off': 'Waiting for the game…',
+    'wel.game.fail': 'It does not connect?',
+    'wel.game.user': 'The game may have made its own copy of the file. Close the game, look for this one in your Documents folder and make the same change:',
+    'wel.player.help': 'Enter your name to see your ranks and stats now. If you skip this, the app will find out in your first match. If you play on Switch, use your Epic name.',
+    'wel.tour': 'How to use it',
+    'wel.tour.help': 'Leave the app on your other screen while you play. In a match you will see a card like this for each player:',
+    'wel.tour.match': 'The live score, everyone’s rank and the MMR you win or lose.',
+    'wel.tour.profile': 'Your ranks and stats, and those of any player you look up.',
+    'wel.tour.history': 'All your matches, with charts of your MMR and the time you play.',
+    'wel.tour.overlay': 'Only one screen? Show your data on top of the game. Turn it on in Settings → Overlay.',
+    'wel.tour.trayTitle': 'When you close it', 'wel.tour.tray': 'It stays next to the clock, recording your matches. To quit, right-click its icon.',
+    'set.welcome': 'Getting started guide', 'set.welcome.help': 'The steps from the first time: connecting the game and what each tab does.', 'set.welcome.do': 'Open',
     'conn.live': 'Live', 'conn.connected': 'Connected', 'conn.connecting': 'Connecting',
     'tabs.label': 'Rank playlist', 'tabs.detected': 'Detected from this match',
     'notice.limited': 'The rank server is not answering and tracker.gg is limiting this PC, so ranks may be missing or stale. Retrying automatically (about {mins} min).',
@@ -84,10 +106,12 @@ const DICT = {
     'set.port': 'Stats API port',
     'set.port.help': 'The same Port as in DefaultStatsAPI.ini.',
     'set.enable': 'Enable it in the game',
-    'set.enable.help': 'In the Rocket League install folder, edit this file with the game closed:',
+    'set.enable.help': 'With the game closed, open this file in the Rocket League install folder and change the 0 in PacketSendRate to 30:',
     'set.version': 'Version {v}',
-    'update.new': 'Version {v} is available.', 'update.news': 'What’s new', 'update.download': 'Download', 'update.later': 'Not now',
-    'set.update': 'Updates', 'set.update.help': 'The app tells you when there is a new version, but never installs anything by itself.',
+    'update.new': 'Version {v} is available.', 'update.news': 'What’s new', 'update.later': 'Not now',
+    'update.do': 'Update', 'update.wait': 'When the match ends', 'update.downloading': 'Downloading… {n}%', 'update.installing': 'Installing. The app will close and reopen by itself.',
+    'update.error': 'Could not update ({msg}).', 'update.download': 'Download the installer',
+    'set.update': 'Updates', 'set.update.help': 'The app tells you when there is a new version, and installs it if you click Update.',
     'set.update.check': 'Check for updates', 'set.update.checking': 'Checking…', 'set.update.latest': 'You have the latest version.',
     'set.update.error': 'Could not check ({msg}). Try again later.',
     'set.demo': 'Demo mode',
@@ -215,8 +239,8 @@ const DICT = {
     'ov.key.needMod': 'Use Ctrl, Alt or Shift with another key, or an F key.',
     'ov.key.same': 'The other overlay already uses that shortcut.',
     'ov.key.taken': 'Another program is already using {key}.',
-    'ov.menus': 'Also outside matches',
-    'ov.menus.help': 'Whatever you leave showing, fixed or with its shortcut, stays in the game menus too.',
+    'ov.menus': 'In the game menus too',
+    'ov.menus.help': 'The shortcuts and whatever you always leave showing work there too. You will see your session and the players from your last match.',
     'ov.reset': 'Original layout',
     'ov.reset.small': 'Puts the small overlay’s elements back as they came.',
     'ov.reset.full': 'Puts the full overlay’s elements back as they came.',
@@ -228,6 +252,28 @@ const DICT = {
   },
   es: {
     'lang.label': 'Idioma',
+    'wel.next': 'Siguiente', 'wel.back': 'Atrás', 'wel.later': 'Lo haré luego', 'wel.start': 'Empezar', 'wel.skip': 'Saltar la guía', 'wel.step': '{n} de {total}', 'wel.copy': 'Copiar', 'wel.copied': 'Copiado',
+    'wel.game': 'Conecta el juego',
+    'wel.game.help': 'Rocket League puede enviar a la app lo que pasa en tu partida, pero viene desactivado. Solo hay que hacerlo una vez.',
+    'wel.game.1': 'Con Rocket League cerrado, abre este archivo de la carpeta donde tienes instalado el juego:',
+    'wel.game.where': '¿Dónde está esa carpeta?',
+    'wel.game.epic': 'Epic: en tu biblioteca, pulsa los tres puntos de Rocket League, luego Administrar y el icono de carpeta junto a Instalación.',
+    'wel.game.steam': 'Steam: clic derecho en Rocket League y Administrar → Ver archivos locales.',
+    'wel.game.2': 'Busca PacketSendRate, cambia el 0 por 30 y guarda. Lo demás déjalo como está:',
+    'wel.game.port': 'Has cambiado el puerto en Ajustes, así que ponlo también aquí:',
+    'wel.game.3': 'Abre el juego y entra en una partida. La app se conecta sola, y lo verás aquí:',
+    'wel.game.on': 'Conectada con el juego', 'wel.game.off': 'Esperando al juego…',
+    'wel.game.fail': '¿No se conecta?',
+    'wel.game.user': 'Puede que el juego haya creado su propia copia del archivo. Cierra el juego, busca este otro en tu carpeta Documentos y haz el mismo cambio:',
+    'wel.player.help': 'Escribe tu nombre para ver ya tus rangos y estadísticas. Si te lo saltas, la app lo averiguará en tu primera partida. Si juegas en Switch, usa tu nombre de Epic.',
+    'wel.tour': 'Cómo se usa',
+    'wel.tour.help': 'Deja la app en la otra pantalla mientras juegas. En la partida verás una tarjeta como esta de cada jugador:',
+    'wel.tour.match': 'El marcador en directo, el rango de todos y el MMR que ganas o pierdes.',
+    'wel.tour.profile': 'Tus rangos y estadísticas, y los de cualquier jugador que busques.',
+    'wel.tour.history': 'Todas tus partidas, con gráficas de tu MMR y del tiempo que juegas.',
+    'wel.tour.overlay': '¿Solo tienes una pantalla? Pon tus datos encima del juego. Se activa en Ajustes → Overlay.',
+    'wel.tour.trayTitle': 'Al cerrarla', 'wel.tour.tray': 'Se queda junto al reloj, apuntando tus partidas. Para salir del todo, clic derecho en su icono.',
+    'set.welcome': 'Guía de inicio', 'set.welcome.help': 'Los pasos de la primera vez: conectar el juego y qué hay en cada pestaña.', 'set.welcome.do': 'Abrir',
     'conn.live': 'En vivo', 'conn.connected': 'Conectado', 'conn.connecting': 'Conectando',
     'tabs.label': 'Lista de rango', 'tabs.detected': 'Detectada en esta partida',
     'notice.limited': 'El servidor de rangos no responde y tracker.gg está limitando a este PC, así que puede que falten rangos o estén desactualizados. Reintentando solo (unos {mins} min).',
@@ -307,10 +353,12 @@ const DICT = {
     'set.port': 'Puerto de la Stats API',
     'set.port.help': 'El mismo Port que en DefaultStatsAPI.ini.',
     'set.enable': 'Activarla en el juego',
-    'set.enable.help': 'En la carpeta de instalación de Rocket League, edita este archivo con el juego cerrado:',
+    'set.enable.help': 'Con el juego cerrado, abre este archivo de la carpeta de instalación de Rocket League y cambia el 0 de PacketSendRate por 30:',
     'set.version': 'Versión {v}',
-    'update.new': 'Ya está disponible la versión {v}.', 'update.news': 'Novedades', 'update.download': 'Descargar', 'update.later': 'Ahora no',
-    'set.update': 'Actualizaciones', 'set.update.help': 'La app te avisa cuando hay una versión nueva, pero nunca instala nada por su cuenta.',
+    'update.new': 'Ya está disponible la versión {v}.', 'update.news': 'Novedades', 'update.later': 'Ahora no',
+    'update.do': 'Actualizar', 'update.wait': 'Al acabar la partida', 'update.downloading': 'Descargando… {n} %', 'update.installing': 'Instalando. La app se cerrará y se volverá a abrir sola.',
+    'update.error': 'No se ha podido actualizar ({msg}).', 'update.download': 'Descargar el instalador',
+    'set.update': 'Actualizaciones', 'set.update.help': 'La app te avisa cuando hay una versión nueva, y la instala si pulsas Actualizar.',
     'set.update.check': 'Buscar actualizaciones', 'set.update.checking': 'Comprobando…', 'set.update.latest': 'Tienes la última versión.',
     'set.update.error': 'No se ha podido comprobar ({msg}). Prueba más tarde.',
     'set.demo': 'Modo demo',
@@ -438,8 +486,8 @@ const DICT = {
     'ov.key.needMod': 'Usa Ctrl, Alt o Mayús con otra tecla, o una tecla F.',
     'ov.key.same': 'El otro overlay ya usa ese atajo.',
     'ov.key.taken': 'Otro programa ya está usando {key}.',
-    'ov.menus': 'También fuera de las partidas',
-    'ov.menus.help': 'Lo que dejes a la vista, fijo o con su atajo, sigue también en los menús del juego.',
+    'ov.menus': 'También en los menús del juego',
+    'ov.menus.help': 'Allí también valen los atajos y lo que dejes siempre a la vista. Verás tu sesión y los jugadores de la última partida.',
     'ov.reset': 'Distribución original',
     'ov.reset.small': 'Deja los elementos del pequeño como venían.',
     'ov.reset.full': 'Deja los elementos del completo como venían.',
@@ -451,6 +499,7 @@ const DICT = {
   },
 }
 
+export const LANGS = [['es', 'Español'], ['en', 'English']]
 const KEY = 'rl-lang'
 const detect = () => {
   try {
@@ -466,10 +515,12 @@ document.documentElement.lang = lang
 
 export const getLang = () => lang
 export function setLang(next) {
-  if (!(next in DICT) || next === lang) return
+  if (!(next in DICT)) return
+  // Aunque sea el que ya había: elegido, deja de depender del idioma de Windows.
+  try { localStorage.setItem(KEY, next) } catch { /* ignore */ }
+  if (next === lang) return
   lang = next
   document.documentElement.lang = next
-  try { localStorage.setItem(KEY, next) } catch { /* ignore */ }
   subs.forEach((f) => f())
 }
 // Call in a component so it re-renders when the language changes.
@@ -478,3 +529,6 @@ export const useLang = () => useSyncExternalStore((cb) => { subs.add(cb); return
 // Con n = 1 usa la clave acabada en .1, si existe ("1 partida").
 export const t = (key, vars) =>
   ((vars?.n === 1 && DICT[lang][`${key}.1`]) || (DICT[lang][key] ?? DICT.en[key] ?? key)).replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? '')
+
+// Tal cual, sin rellenar.
+export const textsOf = (keys) => Object.fromEntries(keys.map((key) => [key, DICT[lang][key] ?? DICT.en[key]]))

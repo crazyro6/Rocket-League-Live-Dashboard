@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { t } from './i18n.js'
-import { getMmrSource } from './ranks.js'
-import { DEFAULT_OVERLAY } from './overlayModel.js'
+import { t, textsOf } from './i18n.js'
+import { getPrimeToken } from './ranks.js'
+import { DEFAULT_OVERLAY, OVERLAY_TEXTS } from './overlayModel.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
 const KEY = 'rl-settings'
+export const GAME_PORT = 49123 // el que trae puesto el juego
 const DEFAULTS = {
   closeToTray: true,
   alwaysOnTop: false,
@@ -16,7 +17,7 @@ const DEFAULTS = {
   showFeed: true,
   showSession: true,
   idleHours: 2, // sin jugar, para dar la sesión por terminada; 0 = nunca
-  statsPort: 49123,
+  statsPort: GAME_PORT,
   overlay: DEFAULT_OVERLAY, // src/overlayModel.js
 }
 export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
@@ -26,6 +27,7 @@ function load() {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* corrupto: valores por defecto */ }
   const out = { ...DEFAULTS }
   for (const k of Object.keys(DEFAULTS)) if (saved[k] !== null && typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
+  out.overlay = { ...DEFAULT_OVERLAY, ...out.overlay } // lo guardado puede ser de antes de alguna opción
   if (!(out.refresh in REFRESH_MS)) out.refresh = DEFAULTS.refresh
   return out
 }
@@ -50,7 +52,8 @@ export const pushPrefs = () => invoke('set_prefs', {
     alwaysOnTop: settings.alwaysOnTop,
     trayOpen: t('tray.open'),
     trayQuit: t('tray.quit'),
-    mmrSource: getMmrSource(),
-    overlay: settings.overlay.on ? [settings.overlay.small.key, settings.overlay.full.key] : null,
+    primeToken: getPrimeToken(),
+    overlay: settings.overlay.on ? settings.overlay : null,
+    overlayTexts: textsOf(OVERLAY_TEXTS),
   },
 })

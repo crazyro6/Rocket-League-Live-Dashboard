@@ -1,6 +1,8 @@
 # Compila el instalador de Windows. En cada PR lo deja como descarga de la ejecución; a mano
 # desde main (Actions > Instalador > Run workflow) crea además la release en borrador. Al subir
 # una etiqueta vX.Y.Z publica la release, con el mensaje de la etiqueta como novedades.
+# Las releases llevan además latest.json, de donde se actualiza la app: va firmado con el secreto
+# TAURI_SIGNING_PRIVATE_KEY. Los PR no usan la clave.
 name: Instalador
 on:
   pull_request:
@@ -26,8 +28,21 @@ jobs:
       - run: npm test
       # Antes que los tests de Rust: Tauri necesita la carpeta dist.
       - run: npm run app
+        if: github.event_name == 'pull_request'
+      - name: Compilar y firmar
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "Falta el secreto TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
+          echo '{"bundle":{"createUpdaterArtifacts":true}}' > firma.json
+          npm run app -- --config firma.json
       - run: cargo test --release --lib
         working-directory: src-tauri
+      - run: cargo test
+        working-directory: core
       - name: Comprobar que abre
         shell: pwsh
         run: |
@@ -43,10 +58,13 @@ jobs:
           if ($setup.Count -ne 1) { throw "Se esperaba un instalador de la $version y hay $($setup.Count)" }
           Copy-Item $setup[0] RL-Match-Pulse-setup.exe
           Get-FileHash RL-Match-Pulse-setup.exe | Format-List
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { node .github/latest.mjs "$($setup[0]).sig" }
       - uses: actions/upload-artifact@v7
         with:
           name: instalador
-          path: RL-Match-Pulse-setup.exe
+          path: |
+            RL-Match-Pulse-setup.exe
+            latest.json
           if-no-files-found: error
 
   release:
@@ -68,9 +86,9 @@ jobs:
             [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "La etiqueta no es la versión $version"; exit 1; }
             git fetch --force origin "$GITHUB_REF:$GITHUB_REF" # checkout se queda sin el mensaje
             git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > novedades.md
-            gh release create "$GITHUB_REF_NAME" RL-Match-Pulse-setup.exe --verify-tag \
+            gh release create "$GITHUB_REF_NAME" RL-Match-Pulse-setup.exe latest.json --verify-tag \
               --title "RL Match Pulse $version" --notes-file novedades.md
           else
-            gh release create "v$version" RL-Match-Pulse-setup.exe --draft --target "$GITHUB_SHA" \
+            gh release create "v$version" RL-Match-Pulse-setup.exe latest.json --draft --target "$GITHUB_SHA" \
               --title "RL Match Pulse $version" --notes "Novedades por escribir."
           fi

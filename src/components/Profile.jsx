@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 import { t, getLang } from '../i18n'
 import { mmrPoints } from '../history'
-import { useSessions } from '../sessions'
+import { useLive } from '../live'
 import ProfileMine from './ProfileMine'
 import { choosePlayer, currentPlayer, loadProfile, playerKey, toggleFavorite, useChosenPlayer, useFavorites } from '../profile'
 
@@ -82,7 +82,7 @@ function Mode({ mode: m, label, best }) {
 // viewed: otro jugador, { primaryId, name } desde su tarjeta o { platform, name } desde el buscador.
 function Profile({ viewed, onView, onChangePlayer, onOpenHistory }) {
   useChosenPlayer() // repinta si se cambia
-  const { sessions } = useSessions()
+  const { sessions } = useLive('history')
   const favorites = useFavorites()
   const player = viewed || currentPlayer()
   const id = player && playerKey(player)

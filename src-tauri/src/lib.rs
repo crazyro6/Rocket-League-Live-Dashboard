@@ -1,22 +1,28 @@
-// Lo que el navegador no puede: grabar la partida (recorder.rs), el curl del sistema
-// para tracker.gg, guardar las sesiones en disco y vivir en la bandeja del sistema.
+// Lo que el navegador no puede: llevar la partida y la sesión haya ventana o no (live.rs),
+// pedir los rangos (ranks.rs), poner el overlay encima del juego (overlay.rs) y vivir en la bandeja del sistema.
+mod draw;
+mod live;
 mod overlay;
-mod recorder;
+mod ranks;
 
+use live::{Live, Old};
 use overlay::Overlay;
-use recorder::{Message, Recorder, now_ms};
+use ranks::Ranks;
+use rl_core::demo::{Answer, Demo, Request};
+use rl_core::overlay::{Config, Item, Key, Texts};
+use rl_core::{Action, Patch};
 use serde::Deserialize;
-use std::io::Write;
+use serde_json::Value;
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::Duration;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, Response};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
@@ -26,21 +32,13 @@ struct AppState {
   minimized: AtomicBool,
   // Arrancó con Windows: la ventana solo se abre para leer los ajustes, sin enseñarse.
   boot_hidden: AtomicBool,
-  mmr_source: Mutex<Option<MmrSource>>,
-  overlay: AtomicBool,
+  prime_token: Mutex<String>,
+  demo: Mutex<Option<Demo>>,
 }
 
 struct TrayMenu {
   open: MenuItem<Wry>,
   quit: MenuItem<Wry>,
-}
-
-// De dónde sale tu MMR, para mirarlo tras cada partida cuando no hay ventana.
-#[derive(Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum MmrSource {
-  Prime { token: String, player_id: String },
-  Server { url: String },
 }
 
 // Lo que Rust necesita de los ajustes; el resto vive en src/settings.js.
@@ -53,19 +51,20 @@ struct Prefs {
   always_on_top: bool,
   tray_open: String,
   tray_quit: String,
-  mmr_source: Option<MmrSource>,
-  // Los atajos del overlay (pequeño y completo), o nada si está apagado.
-  overlay: Option<[overlay::Key; 2]>,
+  prime_token: String, // vacío = no hay
+  overlay: Value, // null = apagado
+  overlay_texts: Texts,
 }
 
 #[tauri::command]
-fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<'_, Recorder>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
-  state.overlay.store(prefs.overlay.is_some(), Relaxed);
-  overlay.set_keys(prefs.overlay);
-  recorder.interval_ms.store(prefs.interval_ms, Relaxed);
-  recorder.port.store(prefs.port, Relaxed);
+fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, live: State<'_, Live>, overlay: State<'_, Overlay>, menu: State<'_, TrayMenu>, prefs: Prefs) {
+  let config = serde_json::from_value::<Option<Config>>(prefs.overlay).inspect_err(|e| eprintln!("overlay: {e}")).unwrap_or_default();
+  overlay.set_keys(config.as_ref().map(Config::keys));
+  live.set_overlay(config, prefs.overlay_texts);
+  live.interval_ms.store(prefs.interval_ms, Relaxed);
+  live.port.store(prefs.port, Relaxed);
   state.close_to_tray.store(prefs.close_to_tray, Relaxed);
-  *state.mmr_source.lock().unwrap() = prefs.mmr_source;
+  *state.prime_token.lock().unwrap() = prefs.prime_token;
   let _ = window.set_always_on_top(prefs.always_on_top);
   let _ = menu.open.set_text(prefs.tray_open);
   let _ = menu.quit.set_text(prefs.tray_quit);
@@ -74,63 +73,36 @@ fn set_prefs(window: WebviewWindow, state: State<'_, AppState>, recorder: State<
   }
 }
 
-// El front pide lo grabado y lo que vaya llegando.
+// La ventana pide cómo va todo y, desde ahí, lo que vaya cambiando. old: lo que guardaba ella
+// hasta la 0.6.0.
 #[tauri::command]
-fn attach(recorder: State<'_, Recorder>, on_messages: Channel<Vec<Message>>) -> bool {
-  recorder.attach(on_messages)
+fn attach(live: State<'_, Live>, on_patch: Channel<Patch>, old: Option<Old>) {
+  live.attach(on_patch, old);
 }
 
-// Lo que recibió la ventana al abrirse ya está en el historial.
-#[tauri::command]
-fn confirm(recorder: State<'_, Recorder>) {
-  recorder.confirm();
-}
-
-// --- Overlay (overlay.rs) ---
-// Los píxeles van tal cual en el cuerpo, y lo demás en la cabecera "overlay".
-#[tauri::command]
-fn overlay_paint(overlay: State<'_, Overlay>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-  let spec = request.headers().get("overlay").and_then(|h| h.to_str().ok()).ok_or("no header")?;
-  let tauri::ipc::InvokeBody::Raw(rgba) = request.body() else { return Err("not raw".into()) };
-  overlay.paint(overlay::Paint::new(spec, rgba).ok_or("bad image")?);
-  Ok(())
+// Lo que se hace desde la ventana: sesión nueva, borrar, copia de seguridad…
+#[tauri::command(async)]
+fn act(live: State<'_, Live>, action: Action) -> Result<Value, String> {
+  live.act(action)
 }
 
 #[tauri::command]
-fn overlay_keep(overlay: State<'_, Overlay>, ids: Vec<String>) {
-  overlay.keep(ids);
+fn demo(state: State<'_, AppState>, request: Request, now: i64) -> Result<Answer, String> {
+  Demo::call(&mut state.demo.lock().unwrap(), request, now)
+}
+
+// --- Overlay ---
+// Un elemento tal como sale sobre el juego, para colocarlo en los ajustes: el ancho (4 bytes) y
+// los píxeles, como los quiere un canvas. k: píxeles por unidad.
+#[tauri::command(async)]
+fn overlay_sample(live: State<'_, Live>, overlay: State<'_, Overlay>, item: Item, k: f32) -> Result<Response, String> {
+  let image = live.overlay_sample(&item).and_then(|element| overlay.draw(element, k)).ok_or("not drawn")?;
+  Ok(Response::new([&(image.w as u32).to_le_bytes()[..], &image.to_rgba()].concat()))
 }
 
 #[tauri::command]
-fn overlay_game(overlay: State<'_, Overlay>) -> Option<overlay::Size> {
-  overlay.game()
-}
-
-#[tauri::command]
-fn overlay_key_free(key: overlay::Key) -> bool {
+fn overlay_key_free(key: Key) -> bool {
   overlay::key_is_free(key)
-}
-
-// --- Historial de sesiones: un JSON en la carpeta de datos de la app ---
-fn data_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-  Ok(dir.join(name))
-}
-
-// None = todavía no hay archivo. Un error de lectura es otra cosa: el front no debe pisarlo.
-#[tauri::command]
-fn sessions_load(app: AppHandle) -> Result<Option<String>, String> {
-  match std::fs::read_to_string(data_file(&app, "sessions.json")?) {
-    Ok(text) => Ok(Some(text)),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-    Err(e) => Err(e.to_string()),
-  }
-}
-
-#[tauri::command]
-fn sessions_save(app: AppHandle, text: String) -> Result<(), String> {
-  recorder::write_file(&data_file(&app, "sessions.json")?, &text).map_err(|e| e.to_string())
 }
 
 // La copia de seguridad va a Descargas. Devuelve la ruta.
@@ -140,123 +112,41 @@ fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, St
     return Err("invalid name".into());
   }
   let file = app.path().download_dir().map_err(|e| e.to_string())?.join(name);
-  recorder::write_file(&file, &text).map_err(|e| e.to_string())?;
+  live::write_file(&file, &text).map_err(|e| e.to_string())?;
   Ok(file)
 }
 
-// --- curl ---
-const TRACKER_API: &str = "https://api.tracker.gg/api/v2/rocket-league/standard/profile/";
-
-// Devuelve el cuerpo seguido de "\n__HTTP_STATUS__:200". `config` va por la entrada
-// estándar, para que un token no se vea en la lista de procesos.
-fn curl(args: &[&str], config: &str) -> Result<String, String> {
-  let mut cmd = std::process::Command::new("curl");
-  cmd.args(["-s", "-S", "--compressed", "--max-time", "30", "-w", "\n__HTTP_STATUS__:%{http_code}", "-K", "-"]).args(args);
-  cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-  #[cfg(windows)]
-  std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // sin ventana de consola
-  let mut child = cmd.spawn().map_err(|e| format!("curl failed to start: {e}"))?;
-  if let Some(mut stdin) = child.stdin.take() {
-    let _ = stdin.write_all(config.as_bytes());
-  }
-  let out = child.wait_with_output().map_err(|e| e.to_string())?;
-  if !out.status.success() {
-    return Err(format!("curl exited {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
-  }
-  Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-// curl del sistema a propósito: Cloudflare bloquea otros clientes por su huella TLS.
-// Solo acepta la API de perfiles de tracker.gg, para que la web no pueda lanzar otra cosa.
-fn tracker_get(url: &str) -> Result<String, String> {
-  const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-  if !url.starts_with(TRACKER_API) {
-    return Err("URL not allowed".into());
-  }
-  curl(&["-A", UA, "-H", "Accept: application/json, text/plain, */*", "-H", "Accept-Language: en-US,en;q=0.9",
-    "-H", "Origin: https://rocketleague.tracker.network", "-H", "Referer: https://rocketleague.tracker.network/", url], "")
-}
-
+// --- Actualizar ---
+// Descarga la última versión, comprueba su firma y la instala sin ventanas. No vuelve si va bien:
+// la app se cierra y el instalador la abre otra vez. `on_progress` recibe el porcentaje.
 #[tauri::command]
-async fn tracker_fetch(url: String) -> Result<String, String> {
-  tauri::async_runtime::spawn_blocking(move || tracker_get(&url)).await.map_err(|e| e.to_string())?
-}
-
-// --- MMR sin ventana ---
-const RANK_SERVER: &str = "https://roypara.com/api/rank?";
-
-fn fetch_mmr(source: &MmrSource) -> Option<String> {
-  let (key, path, out) = match source {
-    MmrSource::Prime { token, player_id } => {
-      if token.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
-        return None;
-      }
-      let body = serde_json::json!({ "PlayerID": player_id }).to_string();
-      let args = ["-X", "QUERY", "-H", "Content-Type: application/json", "-d", &body, "https://prime.rocketplanet.gg/Skills/GetPlayerSkill"];
-      ("prime", "/Result/Skills", curl(&args, &format!("header = \"Authorization: Bearer {token}\"\n")).ok()?)
+async fn update_install(app: AppHandle, on_progress: Channel<u64>) -> Result<(), String> {
+  let handle = app.clone();
+  let update = app
+    .updater_builder()
+    // Los argumentos los ponemos aquí: el plugin repetiría --minimized y no se vería la ventana.
+    .restart_after_install(false)
+    .installer_args(["/R", "/NS"]) // abrirla al acabar, y no volver a poner el acceso directo del escritorio
+    .on_before_exit(move || {
+      let _ = handle.save_window_state(WINDOW_STATE);
+      handle.cleanup_before_exit();
+    })
+    .build()
+    .map_err(|e| e.to_string())?
+    .check()
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("no update")?;
+  let (mut done, mut last) = (0, 0);
+  let progress = |chunk: usize, total: Option<u64>| {
+    done += chunk as u64;
+    let percent = done * 100 / total.unwrap_or(0).max(done).max(1);
+    if total.is_some() && percent != last {
+      last = percent;
+      let _ = on_progress.send(percent);
     }
-    MmrSource::Server { url } if url.starts_with(RANK_SERVER) => ("server", "/segments", curl(&[url], "").ok()?),
-    MmrSource::Server { .. } => return None,
   };
-  mmr_message(key, path, &out)
-}
-
-// {"Event":"Mmr","Data":{"prime":[Skills]}} o {"server":[segmentos]}, solo con lo que cambia
-// de verdad. Se escribe a mano: el grabador espera "Event" delante y json! ordena las claves.
-fn mmr_message(key: &str, path: &str, out: &str) -> Option<String> {
-  let mut json: serde_json::Value = serde_json::from_str(out.strip_suffix("\n__HTTP_STATUS__:200")?).ok()?;
-  let mut list = json.pointer_mut(path)?.take();
-  if key == "server" {
-    list.as_array_mut()?.retain(|s| s["type"] == "playlist");
-  }
-  Some(format!(r#"{{"Event":"Mmr","Data":{{"{key}":{list}}}}}"#))
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn mmr_replies_become_messages_the_recorder_keeps() {
-    let prime = "{\"Result\":{\"Skills\":[{\"Playlist\":11,\"MMR\":50.5}]}}\n__HTTP_STATUS__:200";
-    let msg = mmr_message("prime", "/Result/Skills", prime).unwrap();
-    assert_eq!(recorder::event_name(&msg), Some("Mmr"));
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&msg).unwrap()["Data"]["prime"][0]["MMR"], 50.5);
-    let server = "{\"segments\":[{\"type\":\"overview\"},{\"type\":\"playlist\"}]}\n__HTTP_STATUS__:200";
-    assert!(mmr_message("server", "/segments", server).unwrap().ends_with(r#"{"server":[{"type":"playlist"}]}}"#));
-    assert_eq!(mmr_message("server", "/segments", "{\"error\":\"unavailable\"}\n__HTTP_STATUS__:503"), None);
-    assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:401"), None);
-    assert_eq!(mmr_message("prime", "/Result/Skills", "{\"Error\":{}}\n__HTTP_STATUS__:200"), None);
-  }
-}
-
-// Tu MMR cambia ~1 min después de la partida. Sin ventana se mira al empezar (para tener
-// de dónde partir) y, al acabar, cada 45 s hasta que cambia o pasan 6 min.
-fn watch_mmr(app: &AppHandle) {
-  let (mut last_poll, mut last_mmr, mut settled) = (0, String::new(), 0);
-  loop {
-    std::thread::sleep(Duration::from_secs(5));
-    keep_overlay_alive(app);
-    let recorder = app.state::<Recorder>();
-    let Some((start, end)) = recorder.unattended_match() else { continue };
-    let now = now_ms();
-    let after_match = end > settled && now < end + 6 * 60_000 && now >= last_poll + 45_000;
-    let new_match = start > last_poll;
-    if !(new_match || after_match) {
-      continue;
-    }
-    let Some(source) = app.state::<AppState>().mmr_source.lock().unwrap().clone() else { continue };
-    last_poll = now;
-    match fetch_mmr(&source) {
-      Some(mmr) if mmr != last_mmr => {
-        recorder.push(mmr.clone());
-        last_mmr = mmr;
-        settled = end;
-      }
-      Some(_) => {}
-      None => settled = end, // error o bloqueo: no se insiste hasta la próxima partida
-    }
-  }
+  update.download_and_install(progress, || {}).await.map_err(|e| e.to_string())
 }
 
 // Con la ventana minimizada, WebView2 deja de pintar y suelta la memoria que puede.
@@ -274,9 +164,9 @@ fn set_webview_awake(window: &WebviewWindow, awake: bool) {
 }
 
 // La ventana se crea al abrirla y se destruye al cerrarla: WebView2 son más de 100 MB, y
-// en la bandeja no hace falta (graba recorder.rs).
+// en la bandeja no hace falta (la partida la lleva live.rs).
 // En su propio hilo: en Windows, crear una ventana desde un evento se bloquea.
-// De una en una: crearla tarda, y pedirla dos veces abriría dos, cada una con su historial.
+// De una en una: crearla tarda, y pedirla dos veces abriría dos, y sobraría una.
 static OPENING: Mutex<()> = Mutex::new(());
 fn open_main(app: &AppHandle, visible: bool) {
   let app = app.clone();
@@ -299,38 +189,13 @@ fn open_main(app: &AppHandle, visible: bool) {
   });
 }
 
-// La página que recibía los mensajes y pintaba el overlay ya no está.
+// La página que recibía los mensajes ya no está.
 fn detach(app: &AppHandle) {
-  app.state::<Recorder>().detach();
-  app.state::<Overlay>().keep(vec![]);
-}
-
-// Lo que sale en el overlay lo decide y lo dibuja el front, así que con el juego abierto hace
-// falta la ventana aunque no se vea. Con el juego cerrado se destruye, como siempre.
-fn overlay_needs_window(app: &AppHandle) -> bool {
-  app.state::<AppState>().overlay.load(Relaxed) && app.state::<Recorder>().connected()
-}
-
-fn keep_overlay_alive(app: &AppHandle) {
-  if app.state::<AppState>().boot_hidden.load(Relaxed) {
-    return; // aún está leyendo los ajustes
-  }
-  match (app.get_webview_window("main"), overlay_needs_window(app)) {
-    (None, true) => open_main(app, false),
-    (Some(window), false) if !window.is_visible().unwrap_or(true) => close_main(app),
-    _ => {}
-  }
+  app.state::<Live>().detach();
 }
 
 fn close_main(app: &AppHandle) {
   app.state::<AppState>().minimized.store(false, Relaxed);
-  if overlay_needs_window(app) {
-    if let Some(window) = app.get_webview_window("main") {
-      let _ = window.hide();
-      set_webview_awake(&window, false);
-    }
-    return;
-  }
   detach(app);
   if let Some(window) = app.get_webview_window("main") {
     let _ = window.destroy();
@@ -357,12 +222,12 @@ pub fn run() {
     // Primero: si ya está en la bandeja, abrirla otra vez solo enseña la ventana.
     .plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app, true)))
     .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
-    .plugin(tauri_plugin_http::init())
     .plugin(tauri_plugin_opener::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
-    .manage(Recorder::new())
-    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), mmr_source: Mutex::new(None), overlay: AtomicBool::new(false) })
+    .manage(AppState { close_to_tray: AtomicBool::new(true), minimized: AtomicBool::new(false), boot_hidden: AtomicBool::new(false), prime_token: Mutex::default(), demo: Mutex::default() })
     .manage(Overlay::default())
+    .manage(Ranks::new())
     .setup(|app| {
       let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
       let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -379,15 +244,21 @@ pub fn run() {
         })
         .build(app)?;
       app.manage(TrayMenu { open, quit });
-      if let Ok(file) = data_file(app.handle(), "pending.json") {
-        app.state::<Recorder>().restore(file);
-      }
+      let dir = app.path().app_data_dir()?;
+      std::fs::create_dir_all(&dir)?;
       let handle = app.handle().clone();
-      std::thread::spawn(move || handle.state::<Recorder>().run());
-      let handle = app.handle().clone();
-      std::thread::spawn(move || watch_mmr(&handle));
-      let handle = app.handle().clone();
-      std::thread::spawn(move || handle.state::<Overlay>().run(&handle));
+      app.manage(Live::new(dir, move |elements| handle.state::<Overlay>().show(elements)));
+      let in_background = |run: fn(&AppHandle)| {
+        let app = app.handle().clone();
+        std::thread::spawn(move || run(&app));
+      };
+      in_background(|app| app.state::<Live>().run());
+      in_background(|app| app.state::<Live>().look_up(&app.state::<Ranks>(), || app.state::<AppState>().prime_token.lock().unwrap().clone()));
+      in_background(|app| {
+        let assets = app.asset_resolver();
+        let rank_icon = Rc::new(move |rank| assets.get(format!("ranks/{rank}.png")).map(|icon| icon.bytes));
+        app.state::<Overlay>().run(rank_icon, |layer| app.state::<Live>().overlay_key(layer));
+      });
       open_main(app.handle(), !std::env::args().any(|a| a == "--minimized"));
       Ok(())
     })
@@ -410,7 +281,7 @@ pub fn run() {
         _ => {}
       }
     })
-    .invoke_handler(tauri::generate_handler![set_prefs, attach, confirm, sessions_load, sessions_save, backup_save, tracker_fetch, overlay_paint, overlay_keep, overlay_game, overlay_key_free])
+    .invoke_handler(tauri::generate_handler![set_prefs, attach, act, demo, backup_save, update_install, ranks::rank_profile, ranks::rank_token_check, overlay_sample, overlay_key_free])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {

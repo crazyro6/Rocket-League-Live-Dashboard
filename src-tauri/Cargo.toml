@@ -3,6 +3,7 @@ name = "rl-match-pulse"
 version = "0.6.0"
 description = "Rocket League live dashboard"
 edition = "2024"
+license = "MIT"
 
 [lib]
 name = "app_lib"
@@ -12,16 +13,25 @@ crate-type = ["rlib"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rl-core = { path = "../core" }
+rl-prime = { path = "../prime" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
-tauri-plugin-http = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-window-state = "2"
+tokio = { version = "1", features = ["sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 windows-core = "0.62"
+windows-numerics = "0.3"
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }

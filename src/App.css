@@ -214,7 +214,7 @@ label.set-row { cursor: pointer; }
 .set-control { flex: none; }
 .set-body .btn { margin-left: 0; font-size: 14px; padding: 6px 14px; text-decoration: none; }
 .set-body .set-head .btn { margin-left: auto; }
-.set-body .btn:disabled { opacity: 0.6; cursor: default; }
+.btn:disabled { opacity: 0.6; cursor: default; }
 /* El botón de Ko-fi, con sus colores y su taza; el suyo es una imagen solo en inglés. */
 .kofi { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px; border-radius: 10px; background: #ff6433; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; transition: transform 0.15s; }
 .kofi:active { transform: translateY(1px); }
@@ -340,4 +340,49 @@ a.btn { text-decoration: none; }
   .srow { grid-template-columns: 1fr auto auto; }
   .srow > :nth-child(3), .srow > :nth-child(4) { display: none; }
   .srow > :nth-child(1) { grid-column: 1 / -1; }
+}
+
+/* --- Primera vez --- */
+.topbar.welcome-top { display: flex; min-height: 50px; }
+.welcome-top .btn { font-size: 13px; padding: 6px 14px; }
+.welcome { max-width: 600px; margin: 0 auto; padding-top: 5vh; display: grid; gap: 14px; }
+.welcome h2 { font-size: 26px; line-height: 1.25; }
+.welcome h2:focus { outline: none; }
+.welcome.lang { padding-top: 16vh; justify-items: center; text-align: center; gap: 28px; }
+.welcome.lang h2 span { display: block; }
+.welcome.lang h2 span:not(:lang(es)) { color: var(--muted); font-size: 18px; font-weight: 500; }
+.wlangs { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.wlangs .btn { margin: 0; min-width: 170px; padding: 14px 20px; font-size: 17px; font-weight: 600; border-radius: var(--radius); }
+.wlangs .btn.on { border-color: var(--accent); }
+.wlead { color: var(--muted); max-width: 62ch; }
+.wsteps { list-style: none; counter-reset: w; margin: 8px 0 0; padding: 0; display: grid; gap: 22px; }
+.wsteps > li { counter-increment: w; position: relative; padding-left: 42px; display: grid; gap: 10px; min-width: 0; }
+.wsteps > li::before { content: counter(w); position: absolute; left: 0; top: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--surface-2); }
+.wcode { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.wcode pre { flex: 1; min-width: 0; margin: 0; font: 13px/1.6 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.welcome details { font-size: 13px; color: var(--muted); }
+.welcome summary { cursor: pointer; width: fit-content; }
+.welcome summary:hover { color: var(--text); }
+.welcome details > :not(summary) { margin-top: 8px; }
+.welcome form { margin-top: 8px; }
+.welcome form p { margin-top: 10px; font-size: 14px; min-height: 21px; color: var(--muted); }
+.welcome form p.pos { color: var(--pos); }
+.welcome form p.neg { color: var(--neg); }
+.welcome .set-field > * { min-height: 40px; }
+.welcome .set-field .btn { margin: 0; font-size: 14px; padding: 6px 14px; }
+.wcard { max-width: 460px; }
+.wtour { margin: 4px 0 0; }
+.wtour div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.wtour dt { font-weight: 600; }
+.wtour dd { margin: 0; color: var(--muted); }
+.wfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--border); }
+.wfoot .btn { margin: 0; font-size: 14px; padding: 8px 18px; border-radius: 8px; }
+.wfoot .muted { font-size: 13px; margin-right: auto; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #04201c; font-weight: 650; }
+.btn.primary:hover { background: #5eead4; border-color: #5eead4; }
+@media (max-width: 480px) {
+  .wtour div { grid-template-columns: 1fr; gap: 2px; }
+  .welcome .set-field { flex-wrap: wrap; }
+  .welcome .set-field input { flex: 1 1 180px; }
+  .welcome .set-field .btn, .wfoot a.btn + .next { flex: 1 0 100%; }
 }
