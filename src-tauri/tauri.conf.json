@@ -45,7 +45,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFEQ0Q2QUE5Njc1MDI2QjYKUldTMkpsQm5xV3JOcmFtTlpjaG5QdnVoNVNueW9PWmVobHRPTFZDclZMTmZRelVnNGVBdTNoTGoK",
       "endpoints": [
-        "https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases/latest/download/latest.json"
+        "https://github.com/crazyro6/rl-match-pulse/releases/latest/download/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {
