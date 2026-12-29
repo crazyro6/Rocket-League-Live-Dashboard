@@ -253,7 +253,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           {!DEMO && <Updates />}
           <Row label={t('set.demo')} help={t('set.demo.help')}><a className="btn" href="?demo">{t('wait.demo')}</a></Row>
           <Row label={t('set.code')}><a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></Row>
-          <Row label={t('set.kofi')} help={t('set.kofi.help')}><a className="btn" href={KOFI_URL} target="_blank" rel="noreferrer">Ko-fi</a></Row>
+          <Row label={t('set.kofi')} help={t('set.kofi.help')}><a className="kofi" href={KOFI_URL} target="_blank" rel="noreferrer"><img src="/kofi.png" alt="Ko-fi: Buy me a coffee" width="143" height="36" /></a></Row>
           <p className="set-note">{t('set.disclaimer')}</p>
         </>}
       </section>

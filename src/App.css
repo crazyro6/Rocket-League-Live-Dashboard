@@ -215,6 +215,9 @@ label.set-row { cursor: pointer; }
 .set-body .btn { margin-left: 0; font-size: 14px; padding: 6px 14px; text-decoration: none; }
 .set-body .set-head .btn { margin-left: auto; }
 .set-body .btn:disabled { opacity: 0.6; cursor: default; }
+.kofi, .kofi img { display: block; }
+.kofi { transition: transform 0.15s; }
+.kofi:active { transform: translateY(1px); }
 .set-body .set-note { max-width: none; padding: 14px 0; border-top: 1px solid var(--border); }
 .set-field { display: flex; gap: 8px; }
 .set-field input, .set-port { min-width: 0; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
