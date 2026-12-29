@@ -16,7 +16,7 @@ import { checkOnOpen, useUpdate } from './updates'
 import { closeWelcome, useWelcomeStep } from './welcome'
 import Welcome from './components/Welcome'
 import UpdateNotice from './components/UpdateNotice'
-import { PLAYLISTS, isBotId } from './match'
+import { PLAYLISTS, isBotId, isMmrOld } from './match'
 
 // The bars glide from one reading to the next in ~30 steps a second. A continuous
 // transition looks the same and costs three times as much: it redraws at the
@@ -37,6 +37,7 @@ function App() {
   const myPrimaryId = useLive('me').primaryId
   const trackerProfiles = useLive('profiles')
   const eventFeed = useLive('feed')
+  const { history: sessionHistory } = useLive('session') || { history: [] }
   const { limitedUntil, primeError } = useLive('source')
   const debugInfo = useLive('log').map(({ at, text }) => `${new Date(at).toLocaleTimeString()}: ${text}`)
   // Coarse clock so "pending MMR" expiry and the rate-limit notice refresh.
@@ -87,6 +88,7 @@ function App() {
             limited={limited}
             lang={lang}
             isBot={isBotId(p.PrimaryId)}
+            mmrOld={!!p.PrimaryId && p.PrimaryId === myPrimaryId && isMmrOld(sessionHistory, selectedPlaylistId, now)}
           />
         ))}
     </div>

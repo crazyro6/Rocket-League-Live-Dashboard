@@ -72,7 +72,7 @@ Para verla sin el juego: **Ajustes → Acerca de → Modo demo**.
 | No se conecta, o el panel va a saltos | El juego guarda su propia copia de la configuración en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Con el juego cerrado, comprueba que ahí también ponga `PacketSendRate=30`, y que `Port` sea el mismo que en **Ajustes → Conexión con el juego** (49123). |
 | Un jugador sale «Sin datos de rango» | Prime no lo encuentra. En Switch es lo normal. |
 | La app cree que eres otro jugador | Pulsa **Soy yo** en tu tarjeta. Se queda guardado. |
-| El cambio de MMR sale como `…` | El juego tarda alrededor de un minuto en actualizarlo. |
+| Tu MMR sale en gris y con «Pendiente» | Aún no cuenta tu última partida: el juego tarda alrededor de un minuto en actualizarlo. Las casuales no lo cambian, y el aviso se quita solo a los 10 minutos. |
 | «Se detectó un ingreso duplicado» en el juego | Has puesto un token de Prime de la cuenta con la que juegas. Usa el de una secundaria, o quítalo. |
 
 ## Rangos y privacidad

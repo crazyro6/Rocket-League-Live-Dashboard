@@ -17,7 +17,7 @@ const Stat = ({ value, label }) => (
 // be two separate panels repeating every player).
 // profile: undefined = loading, null = not on tracker.gg, object = loaded.
 // `lang` is only there to repaint on a language change.
-function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, showBoost, showCareer, limited, isBot }) {
+function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, showBoost, showCareer, limited, isBot, mmrOld }) {
   const team = player.TeamNum === 0 ? 'blue' : 'orange'
   const { tier, tierValue, iconUrl, division, mmr, career } = rankOf(profile, playlistId)
   // Local icons keyed by tier value (0 unranked, 1-18 Bronze I..Champion III,
@@ -52,7 +52,11 @@ function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, 
         <div className={`pcard-rankline ${profile === undefined || profile === null || isBot ? 'muted' : ''}`}>
           <span className="pcard-tier">{rankText}</span>
           {division && <span className="pcard-div">{division}</span>}
-          {mmr != null && <span className="pcard-mmr">{mmr}</span>}
+          {mmr != null && (
+            <span className={`pcard-mmr ${mmrOld ? 'pending' : ''}`} title={mmrOld ? t('session.pendingHelp') : undefined}>
+              {mmrOld && <span className="pending-tag">{t('session.pending')}</span>}{mmr}
+            </span>
+          )}
         </div>
         {showBoost && (
           <div className="boost" role="progressbar" aria-label={t('card.boost')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={boost}>
@@ -80,7 +84,7 @@ function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, 
 
 // The game sends a new player object every time: repaint only if something visible changed.
 const SHOWN = ['Name', 'PrimaryId', 'TeamNum', 'Score', 'Goals', 'Assists', 'Saves', 'Shots']
-const PROPS = ['profile', 'playlistId', 'isMe', 'showBoost', 'showCareer', 'limited', 'isBot', 'lang']
+const PROPS = ['profile', 'playlistId', 'isMe', 'showBoost', 'showCareer', 'limited', 'isBot', 'mmrOld', 'lang']
 export default memo(PlayerCard, (a, b) =>
   PROPS.every((k) => a[k] === b[k]) &&
   SHOWN.every((k) => a.player[k] === b.player[k]) &&

@@ -179,7 +179,7 @@ fn players(pen: &mut Pen, columns: &[String], rows: &[Row]) -> (f32, f32) {
       }
     }
     for ((cell, column), x) in r.cells.iter().zip(columns).zip(&ends) {
-      let color = if column == "MMR" { ACCENT } else if cell == "0" { MUTED } else { TEXT };
+      let color = if column == "MMR" && !r.mmr_is_old { ACCENT } else if column == "MMR" || cell == "0" { MUTED } else { TEXT };
       pen.text(cell, *x, mid, CELL, color, Align::Right);
     }
     y += row_h;
@@ -196,7 +196,7 @@ fn session(pen: &mut Pen, panel: &Panel) -> (f32, f32) {
   let record = panel.record.map(|r| r.map(|n| n.to_string()));
   let mut top = vec![];
   if let Some(mmr) = &panel.mmr {
-    top.push((mmr.as_str(), BIG, TEXT));
+    top.push((mmr.as_str(), BIG, if panel.mmr_is_old { MUTED } else { TEXT }));
   }
   if let Some((text, n)) = &net {
     top.push((text, if panel.mmr.is_some() { MID } else { BIG }, sign_color(*n)));
