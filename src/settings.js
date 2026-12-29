@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { t, textsOf } from './i18n.js'
 import { getPrimeToken } from './ranks.js'
-import { DEFAULT_OVERLAY, OVERLAY_TEXTS } from './overlayModel.js'
+import { DEFAULT_OVERLAY, OVERLAY_TEXTS, cleanOverlay } from './overlayModel.js'
 
 // Ajustes de la app, guardados en localStorage. El idioma vive en i18n.js, el token
 // de Prime en ranks.js y el arranque con Windows en el registro (plugin autostart).
@@ -22,22 +22,29 @@ const DEFAULTS = {
 }
 export const REFRESH_MS = { smooth: 100, balanced: 250, saver: 1000 }
 
+// Con lo que haya guardado otra versión, o un archivo importado: lo que falte o no cuadre, de serie.
+export function cleanSettings(saved) {
+  const out = { ...DEFAULTS }
+  for (const k of Object.keys(DEFAULTS)) if (saved[k] !== null && typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
+  out.overlay = cleanOverlay(out.overlay)
+  if (!Object.hasOwn(REFRESH_MS, out.refresh)) out.refresh = DEFAULTS.refresh
+  if (!(out.idleHours >= 0)) out.idleHours = DEFAULTS.idleHours
+  if (!Number.isInteger(out.statsPort) || out.statsPort < 1 || out.statsPort > 65535) out.statsPort = GAME_PORT
+  return out
+}
 function load() {
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* corrupto: valores por defecto */ }
-  const out = { ...DEFAULTS }
-  for (const k of Object.keys(DEFAULTS)) if (saved[k] !== null && typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k]
-  out.overlay = { ...DEFAULT_OVERLAY, ...out.overlay } // lo guardado puede ser de antes de alguna opción
-  if (!(out.refresh in REFRESH_MS)) out.refresh = DEFAULTS.refresh
-  return out
+  return cleanSettings(saved)
 }
 
 let settings = load()
 const subs = new Set()
 
 export const getSettings = () => settings
-export function setSetting(key, value) {
-  settings = { ...settings, [key]: value }
+export const setSetting = (key, value) => setSettings({ [key]: value })
+export function setSettings(patch) {
+  settings = { ...settings, ...patch }
   try { localStorage.setItem(KEY, JSON.stringify(settings)) } catch { /* lleno */ }
   subs.forEach((f) => f())
 }

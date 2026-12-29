@@ -6,6 +6,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { LANGS, t, getLang, setLang } from '../i18n'
 import { GAME_PORT, setSetting, pushPrefs } from '../settings'
 import { DEMO } from '../demo'
+import { settingsToExport, settingsToImport } from '../backup'
 import { openWelcome } from '../welcome'
 import { exportBackup, importBackup, useLive } from '../live'
 import { KOFI_URL, REPO_URL, checkForUpdate } from '../updates'
@@ -107,7 +108,7 @@ function Updates() {
   )
 }
 
-// El historial y los favoritos en un archivo, para cambiar de PC o formatear.
+// El historial, los favoritos y los ajustes en un archivo, para cambiar de PC o formatear.
 function Backup() {
   const { sessions, ready } = useLive('history')
   const favorites = useFavorites()
@@ -118,7 +119,7 @@ function Backup() {
     try {
       // Con la hora, para no pisar una copia anterior.
       const name = `rl-match-pulse-${new Date().toLocaleString('sv').slice(0, 16).replace(' ', '-').replace(':', '.')}.json`
-      const path = await invoke('backup_save', { name, text: await exportBackup(favorites) })
+      const path = await invoke('backup_save', { name, text: await exportBackup(favorites, settingsToExport()) })
       setStatus({ kind: 'pos', text: t('set.backup.saved', { path, n: sessions.length, f: favorites.length }) })
       revealItemInDir(path).catch(() => {})
     } catch (err) {
@@ -131,7 +132,11 @@ function Backup() {
       const backup = await importBackup(await file.text())
       const n = backup.added
       const f = addFavorites(backup.favorites)
-      setStatus({ kind: 'pos', text: t(n || f ? 'set.backup.loaded' : 'set.backup.nothing', { n, f }) })
+      const putSettings = settingsToImport(backup.settings)
+      const put = !!putSettings && window.confirm(t('set.backup.confirm'))
+      if (put) putSettings()
+      const text = [(n || f) && t('set.backup.loaded', { n, f }), putSettings && t(put ? 'set.backup.settings' : 'set.backup.settingsKept')].filter(Boolean).join(' ')
+      setStatus({ kind: 'pos', text: text || t('set.backup.nothing') })
     } catch (err) {
       console.warn('import:', err)
       setStatus({ kind: 'neg', text: t('set.backup.loadError') })
@@ -141,7 +146,7 @@ function Backup() {
     <div className="set-row stack">
       <div><div className="set-label">{t('set.backup')}</div><p>{t('set.backup.help')}</p></div>
       <div className="set-field">
-        <button type="button" className="btn" disabled={!sessions.length && !favorites.length} onClick={save}>{t('set.backup.save')}</button>
+        <button type="button" className="btn" disabled={!ready} onClick={save}>{t('set.backup.save')}</button>
         <button type="button" className="btn" disabled={!ready} onClick={() => input.current.click()}>{t('set.backup.load')}</button>
         <input ref={input} type="file" accept=".json" hidden onChange={(e) => { load(e.target.files[0]); e.target.value = '' }} />
       </div>
@@ -180,6 +185,7 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           <Autostart />
           <Switch {...toggle('closeToTray')} />
           <Switch {...toggle('alwaysOnTop')} />
+          {!DEMO && <Backup />}
         </>}
 
         {section === 'profile' && <ProfilePlayer />}
@@ -207,7 +213,6 @@ export default function Settings({ initialSection, settings, myPrimaryId, log, c
           <Row label={t('set.reset')} help={t('set.reset.help')}>
             <button type="button" className="btn" onClick={() => { if (window.confirm(t('session.confirm'))) onReset() }}>{t('set.reset.do')}</button>
           </Row>
-          {!DEMO && <Backup />}
           <Row label={t('set.me')} help={t('set.me.help')}>
             <button type="button" className="btn" disabled={forgotten} onClick={() => { onForgetMe(); setForgotten(true) }}>{t(forgotten ? 'set.me.done' : 'set.me.do')}</button>
           </Row>

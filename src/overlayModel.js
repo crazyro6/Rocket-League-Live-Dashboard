@@ -11,6 +11,8 @@ export const FIELDS = {
   score: ['clock'],
   feed: [],
 }
+export const MIN_SIZE = 0.5
+export const MAX_SIZE = 3
 
 // x, y: 0 pega el elemento a la izquierda o arriba y 1 a la derecha o abajo. size: 1 = 100 %.
 // bg: opacidad del fondo; 0 = transparente.
@@ -33,6 +35,27 @@ export const DEFAULT_OVERLAY = {
     ],
   },
 }
+
+// Lo guardado puede ser de otra versión o de un archivo importado: lo que no se entienda se quita
+// o se deja como viene de serie. Si llegara así a Rust, apagaría el overlay entero.
+export function cleanOverlay(saved) {
+  const base = DEFAULT_OVERLAY
+  const bool = (key) => (typeof saved?.[key] === 'boolean' ? saved[key] : base[key])
+  return { on: bool('on'), inMenus: bool('inMenus'), small: cleanLayer(saved?.small, base.small), full: cleanLayer(saved?.full, base.full) }
+}
+const cleanLayer = (saved, base) => ({
+  when: WHEN.includes(saved?.when) ? saved.when : base.when,
+  key: isKey(saved?.key) ? { modifiers: saved.key.modifiers, vk: saved.key.vk, label: saved.key.label } : base.key,
+  items: Array.isArray(saved?.items) ? saved.items.filter(isItem).map(cleanItem) : base.items,
+})
+const isKey = (key) => Number.isInteger(key?.modifiers) && key.modifiers >= 0 && key.modifiers < 16 && Number.isInteger(key.vk) && key.vk > 0 && key.vk < 256 && typeof key.label === 'string'
+const isItem = (item) => Object.hasOwn(FIELDS, item?.type ?? '') && ['x', 'y', 'size', 'bg'].every((k) => Number.isFinite(item[k]))
+const between = (v, min, max) => Math.min(max, Math.max(min, v))
+const cleanItem = ({ id, type, who, fields, x, y, size, bg }) => ({
+  id: String(id), type, who: WHO.includes(who) ? who : 'all',
+  fields: FIELDS[type].filter((f) => Array.isArray(fields) && fields.includes(f)),
+  x: between(x, 0, 1), y: between(y, 0, 1), size: between(size, MIN_SIZE, MAX_SIZE), bg: between(bg, 0, 1),
+})
 
 // Los textos (i18n.js) que Rust necesita para escribirlos en el overlay.
 export const OVERLAY_TEXTS = [

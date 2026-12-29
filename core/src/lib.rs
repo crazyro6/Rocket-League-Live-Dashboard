@@ -13,6 +13,7 @@ mod wasm;
 
 use game::Game;
 pub use game::{event_name, players_in};
+use history::Imported;
 pub use history::{Favorite, History};
 use lookups::Lookups;
 use overlay::Overlay;
@@ -66,7 +67,11 @@ pub enum Action {
   Pick { number: u32, playlist: Option<i64> },
   Reset { feed: bool },
   Delete { id: i64 },
-  Export { favorites: Vec<Favorite> },
+  Export {
+    favorites: Vec<Favorite>,
+    #[serde(default)]
+    settings: Value,
+  },
   Import { text: String },
 }
 
@@ -256,13 +261,13 @@ impl Core {
         self.history.delete(id);
         self.history_changed();
       }
-      Action::Export { favorites } => return Ok(json!(self.history.export(&favorites, now))),
+      Action::Export { favorites, settings } => return Ok(json!(self.history.export(&favorites, &settings, now))),
       Action::Import { text } => {
-        let (added, favorites) = self.history.import(&text)?;
+        let Imported { added, favorites, settings } = self.history.import(&text)?;
         if added > 0 {
           self.history_changed();
         }
-        return Ok(json!({ "added": added, "favorites": favorites }));
+        return Ok(json!({ "added": added, "favorites": favorites, "settings": settings }));
       }
     }
     Ok(Value::Null)
