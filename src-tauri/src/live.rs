@@ -89,10 +89,12 @@ fn read_file(file: &Path) -> Result<Option<String>, String> {
 
 // --- De la 0.6.0 y anteriores ---
 // La sesión la guardaba la ventana (localStorage) y, lo jugado en la bandeja, pending.json.
+// Si algo no se entiende, se empieza de cero: el historial va aparte.
 #[derive(Default, Deserialize)]
+#[serde(default)]
 pub struct Old {
-  session: Option<Session>,
-  me: Option<Who>,
+  session: Value,
+  me: Value,
 }
 
 #[derive(Deserialize)]
@@ -154,7 +156,9 @@ impl Live {
     let now = now_ms();
     if self.first_run.load(Relaxed) {
       let old = old.unwrap_or_default();
-      inner.core.adopt(old.session.unwrap_or_default(), old.me.unwrap_or_default(), now);
+      let session = serde_json::from_value::<Session>(old.session).unwrap_or_default();
+      let me = serde_json::from_value::<Who>(old.me).unwrap_or_default();
+      inner.core.adopt(session, me, now);
     }
     inner.core.touch(now);
     let _ = channel.send(inner.core.take(true));
@@ -264,7 +268,7 @@ impl Live {
         Ok(n) => {
           let mut inner = self.inner.lock().unwrap();
           scanner.feed(&buf[..n], |msg| inner.core.message(msg, now_ms()));
-        },
+        }
         Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
         Err(_) => break,
       }
@@ -376,6 +380,15 @@ mod tests {
     let live = Live::new(dir.clone());
     live.act(Action::Reset { feed: false }).unwrap();
     let got = open_window(&live, old);
+    assert!(got.lock().unwrap()[0]["session"]["history"].as_array().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn an_odd_old_session_does_not_stop_the_app() {
+    let dir = folder("odd");
+    let live = Live::new(dir.clone());
+    let got = open_window(&live, json!({ "session": { "startedAt": 5, "history": [null] }, "me": 7 }));
     assert!(got.lock().unwrap()[0]["session"]["history"].as_array().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
   }
