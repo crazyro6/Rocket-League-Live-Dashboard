@@ -1,0 +1,61 @@
+# Compila el servidor de rangos para la Raspberry (ARM de 64 bits), sin dependencias del sistema.
+# En cada PR que lo toque lo deja como descarga de la ejecución; a mano desde main (Actions >
+# Servidor > Run workflow) lo publica en la release «servidor». Va aparte y como preliminar, para
+# que la última versión siga siendo siempre la de la app.
+name: Servidor
+on:
+  pull_request:
+    paths: ['prime/**', 'server/**', '.github/workflows/servidor.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TARGET: aarch64-unknown-linux-musl
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add $TARGET
+      - run: cargo test
+        working-directory: prime
+      - run: cargo test --locked
+        working-directory: server
+      - run: cargo build --release --locked --target $TARGET
+        working-directory: server
+      - name: Preparar el paquete
+        run: |
+          mkdir rl-ranks
+          cp server/target/$TARGET/release/rl-ranks server/instalar.sh server/token.sh server/rl-ranks.service rl-ranks/
+          rl-ranks/rl-ranks --version
+          PRIME_TOKEN=prueba rl-ranks/rl-ranks & sleep 2
+          curl -s http://127.0.0.1:8787/rank | grep -q 'invalid player'
+          tar czf rl-ranks-arm64.tar.gz rl-ranks
+      - uses: actions/upload-artifact@v7
+        with:
+          name: servidor
+          path: rl-ranks-arm64.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: servidor
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view servidor > /dev/null 2>&1 || gh release create servidor --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Servidor de rangos" --notes "Para la Raspberry. La app está en la última versión."
+          gh release upload servidor rl-ranks-arm64.tar.gz --clobber

@@ -13,7 +13,7 @@ App → https://roypara.com/api/rank (Worker) → túnel con Cloudflare Access �
   por nombre: `platform=Epic&name=Fulano` (o `Steam`, `PS4`, `XboxOne`).
 - `GET /health`: estado y caducidad del token. No gasta Prime y el túnel no la publica.
 
-Solo escucha en `127.0.0.1:8787`. Límites, al principio de `index.js`: 60 consultas por minuto
+Solo escucha en `127.0.0.1:8787`. Límites, al principio de `src/ranks.rs`: 60 consultas por minuto
 y por IP, y 120 peticiones por minuto a Prime en total. Si Prime rechaza el token, espera 5 min
 antes de volver a probar. El registro no guarda ni el token ni a quién se busca.
 
@@ -23,7 +23,7 @@ El acceso de Prime caduca al mes; lo renueva @steveloper en Discord.
 
 1. En <https://prime.rocketplanet.gg/access>, con la **cuenta secundaria**, pulsa **Copy token**.
    Con la cuenta con la que juegas, Prime te echaría de la partida.
-2. En la Pi: `sudo bash /opt/rl-ranks/server/token.sh`, y pégalo cuando lo pida. Dice hasta
+2. En la Pi: `sudo bash /usr/local/lib/rl-ranks/token.sh`, y pégalo cuando lo pida. Dice hasta
    cuándo vale y de qué cuenta es; si Prime no lo acepta, deja el que había.
 
 Desde 7 días antes lo avisa a diario en el registro (`journalctl -u rl-ranks`). Para que llegue
@@ -33,14 +33,12 @@ ejemplo un tema de [ntfy](https://ntfy.sh) con un nombre difícil de adivinar:
 
 ## Instalar en la Raspberry
 
-Necesita Node 18 o posterior y git. No hay que instalar paquetes de npm.
+Necesita un sistema de 64 bits. Es un solo programa, sin nada más que instalar:
 
 ```bash
-sudo git clone --depth 1 https://github.com/crazyro6/Rocket-League-Live-Dashboard /opt/rl-ranks
-sudo cp /opt/rl-ranks/server/rl-ranks.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable rl-ranks
-sudo bash /opt/rl-ranks/server/token.sh
+curl -fL https://github.com/crazyro6/Rocket-League-Live-Dashboard/releases/download/servidor/rl-ranks-arm64.tar.gz | tar xz
+sudo bash rl-ranks/instalar.sh
+sudo bash /usr/local/lib/rl-ranks/token.sh
 ```
 
 El último pide el token y dice de qué cuenta es: no puede ser la que usas para jugar. Está en
@@ -57,4 +55,12 @@ El último pide el token y dice de qué cuenta es: no puede ser la que usas para
 Access ya cierra todo `radar.roypara.com`: solo entra el Worker de roypara.com, que atiende
 `/api/rank` y pasa la IP de quien pregunta en `x-client-ip`.
 
-**Actualizar:** `sudo git -C /opt/rl-ranks pull && sudo systemctl restart rl-ranks`
+**Actualizar:** las dos primeras líneas de arriba. El token se conserva, y si el nuevo no arranca
+vuelve a dejar el que había. Sirve también para pasar desde la versión de Node, que estaba en
+`/opt/rl-ranks`; cuando el nuevo lleve unos días bien, esa carpeta se puede borrar.
+
+## Desarrollo
+
+Rust: `cargo test` y `cargo run` (con `PRIME_TOKEN` en el entorno) en esta carpeta. Lo que habla con
+Prime está en [`prime/`](../prime), que también usa la app. Para publicar un cambio, con él en `main`:
+**Actions → Servidor → Run workflow**.

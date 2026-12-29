@@ -16,7 +16,6 @@ import { PLAYLISTS, addMatch, getSession, readMmr, resetSession, touchSession } 
 import { loaded, saved } from './sessions'
 import { DOWNLOAD_URL, NEWS_URL, checkOnOpen, dismissUpdate, useUpdate } from './updates'
 import { lookupRanks, rememberMe } from './ranks'
-import { skillsProfile } from './prime'
 import { isBotId } from './match'
 import { feedOverlay, overlayGoal, refreshOverlay, startOverlay } from './overlay'
 
@@ -246,7 +245,7 @@ function App() {
       return teams.size === 1 ? [...teams][0] : null
     }
 
-    // -> { profile } on success, else { status, retryAfter? }. src/ranks.js owns
+    // -> { profile } on success, else { status, retryAfter? }. ranks.rs owns
     // caching/queueing/backoff; a 429 means tracker.gg is rate-limiting us.
     const fetchProfile = async (identifier, platform, primaryId, name, fresh) => {
       if (DEMO) return { profile: demoProfile(identifier) }
@@ -578,7 +577,7 @@ function App() {
 
         // Your MMR, read by Rust while there was no window.
         case 'Mmr':
-          if (!old) readMyMmr(data.prime ? skillsProfile(data.prime) : { segments: data.server }, at)
+          if (!old) readMyMmr({ segments: data.server }, at)
           break
       }
     }
