@@ -106,8 +106,8 @@ bandeja, en un PC con un i5-14600KF. Rocket League gastaba a la vez 1,8 núcleos
 | Ventana a la vista | 2,6 % de un núcleo | 6,2 % | 90 MB |
 | En la bandeja | 0,1 % de un núcleo | 1,3 % | 4-6 MB |
 
-Con el overlay encendido y la ventana cerrada, durante la partida: 0,3 % de un núcleo y unos 80 MB,
-medido con mensajes simulados de un 2v2. Al cerrar el juego vuelve a los 4-6 MB.
+Con el overlay encendido y la ventana cerrada, durante la partida: unos 10 MB y 0,5 % de un núcleo,
+medido con un 2v2 simulado en un Windows de GitHub Actions, con el turbo a la vista.
 
 Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, Radeon RX 9060 XT):
 
