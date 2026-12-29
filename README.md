@@ -115,8 +115,9 @@ Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, R
 | Escondido | 232 | 1,4 ms |
 | A la vista | 219 | 8,5 ms |
 
-No depende de lo que se dibuje: con cualquier ventana encima, Windows compone la imagen en vez de
-pasarla directa al monitor. Solo se evitaría metiéndose dentro del juego, y eso no se hace.
+No depende de lo que se dibuje: con una ventana encima, Windows compone la imagen en vez de pasarla
+directa al monitor. Se libran los PC cuya gráfica y monitor admiten planos superpuestos (MPO; este
+no) y los overlays que se inyectan en el juego, como el de Overwolf. Este no se inyecta.
 
 Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
 cifras al azar con ráfagas tan cortas.
