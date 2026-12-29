@@ -126,7 +126,8 @@ Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal d
 cifras al azar con ráfagas tan cortas.
 
 Para que siga así:
-- En la bandeja no hay ventana: se destruye entera, y Rust sigue contando y guardando.
+- En la bandeja no hay ventana: se destruye entera, y Rust sigue contando y guardando. Al arrancar con
+  Windows ni se crea: los ajustes que hacen falta están en `prefs.json`.
 - Nada de animaciones continuas: obligan a redibujar a los hercios del monitor.
 - Los mensajes del juego se leen al momento, pero se pasan a la ventana agrupados (10, 4 o 1 vez
   por segundo, según **Ajustes → Rendimiento**).
@@ -173,8 +174,9 @@ Para probar una compilación sin chocar con la app instalada, dale otra identida
 - **`server/`**: el servidor de rangos, también en Rust.
 - **`design/logo/`**: el logo y `build.py`, que lo genera (`cd design/logo && python build.py`).
 
-Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, y la
-sesión en curso y quién eres en `session.json`.
+Los datos están en `%APPDATA%\com.rlmatchpulse.desktop`: el historial en `sessions.json`, la
+sesión en curso y quién eres en `session.json`, y en `prefs.json` una copia de los ajustes que usa
+Rust, para arrancar sin ventana.
 
 ### Decisiones que no se ven en el código
 
