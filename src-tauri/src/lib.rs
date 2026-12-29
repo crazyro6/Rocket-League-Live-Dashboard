@@ -285,7 +285,8 @@ fn open_main(app: &AppHandle, visible: bool) {
     let _turn = OPENING.lock();
     let window = app.get_webview_window("main").or_else(|| {
       let config = app.config().app.windows.first()?;
-      let builder = WebviewWindowBuilder::from_config(&app, config).ok()?;
+      // Sin foco al crearla: oculta también se lo quitaría al juego. Si es visible lo pide abajo.
+      let builder = WebviewWindowBuilder::from_config(&app, config).ok()?.focused(false);
       // Una página nueva (recarga, modo demo) no hereda el canal de la anterior.
       builder.on_page_load(|window, payload| if payload.event() == PageLoadEvent::Started { detach(window.app_handle()) }).build().ok()
     });

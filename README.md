@@ -35,6 +35,7 @@ MMR, en directo. App gratis para Windows, en español e inglés.
 - En **Ajustes → Overlay** se colocan los elementos arrastrándolos sobre una captura del juego, y se
   elige de cada uno qué enseña y de quién, su tamaño y la opacidad del fondo.
 - Viene apagado. El juego tiene que estar en modo sin bordes.
+- Mientras se ve algo encima, el juego pierde algo de fluidez (cifras más abajo). Escondido, no.
 
 **En segundo plano**
 - Al cerrar la ventana sigue junto al reloj, apuntando tus partidas. Clic derecho en su icono y
@@ -106,6 +107,16 @@ bandeja, en un PC con un i5-14600KF. Rocket League gastaba a la vez 1,8 núcleos
 
 Con el overlay encendido y la ventana cerrada, durante la partida: 0,3 % de un núcleo y unos 80 MB,
 medido con mensajes simulados de un 2v2. Al cerrar el juego vuelve a los 4-6 MB.
+
+Lo que nota el juego, medido con PresentMon en un 2v2 con bots (1440p, 165 Hz, Radeon RX 9060 XT):
+
+| Overlay | FPS | Del fotograma a la pantalla |
+|---|---|---|
+| Escondido | 232 | 1,4 ms |
+| A la vista | 219 | 8,5 ms |
+
+No depende de lo que se dibuje: con cualquier ventana encima, Windows compone la imagen en vez de
+pasarla directa al monitor. Solo se evitaría metiéndose dentro del juego, y eso no se hace.
 
 Se mide en ciclos de CPU, sumando los procesos de WebView2. El contador normal de Windows da
 cifras al azar con ráfagas tan cortas.

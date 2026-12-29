@@ -592,7 +592,8 @@ function App() {
           console.warn('Message ignored:', msg?.Event, err)
         }
       }
-      feedOverlay({ match: inMatch ? latestStateData : null })
+      // Once decided, the game shows its own menu, right where the small overlay sits.
+      feedOverlay({ match: inMatch && !matchOutcomeRecorded ? latestStateData : null })
       paint()
       lookupNext()
     }
