@@ -1,4 +1,5 @@
-# Compila el instalador de Windows. En cada PR lo deja como descarga de la ejecución; a mano
+# Compila los instaladores de Windows: el .msi, que es el que se descarga (los antivirus se equivocan
+# mucho menos con él), y el setup.exe, para actualizar a quien se instaló con él. En cada PR los deja como descarga de la ejecución; a mano
 # desde main (Actions > Instalador > Run workflow) crea además la release en borrador. Al subir
 # una etiqueta vX.Y.Z publica la release, con el mensaje de la etiqueta como novedades.
 # Las releases llevan además latest.json, de donde se actualiza la app: va firmado con el secreto
@@ -50,20 +51,23 @@ jobs:
           Start-Sleep 10
           if ($app.HasExited) { throw "La app se ha cerrado sola (código $($app.ExitCode))" }
           Stop-Process $app
-      - name: Preparar el instalador
+      - name: Preparar los instaladores
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $setup = @(Get-Item "src-tauri/target/release/bundle/nsis/*_${version}_*-setup.exe")
-          if ($setup.Count -ne 1) { throw "Se esperaba un instalador de la $version y hay $($setup.Count)" }
+          $msi = @(Get-Item "src-tauri/target/release/bundle/msi/*_${version}_*.msi")
+          if ($setup.Count -ne 1 -or $msi.Count -ne 1) { throw "Se esperaba un instalador de cada de la $version y hay $($setup.Count) y $($msi.Count)" }
           Copy-Item $setup[0] RL-Match-Pulse-setup.exe
-          Get-FileHash RL-Match-Pulse-setup.exe | Format-List
-          if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { node .github/latest.mjs "$($setup[0]).sig" }
+          Copy-Item $msi[0] RL-Match-Pulse.msi
+          Get-FileHash RL-Match-Pulse-setup.exe, RL-Match-Pulse.msi | Format-List
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { node .github/latest.mjs "$($setup[0]).sig" "$($msi[0]).sig" }
       - uses: actions/upload-artifact@v7
         with:
           name: instalador
           path: |
             RL-Match-Pulse-setup.exe
+            RL-Match-Pulse.msi
             latest.json
           if-no-files-found: error
 
@@ -86,9 +90,9 @@ jobs:
             [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "La etiqueta no es la versión $version"; exit 1; }
             git fetch --force origin "$GITHUB_REF:$GITHUB_REF" # checkout se queda sin el mensaje
             git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > novedades.md
-            gh release create "$GITHUB_REF_NAME" RL-Match-Pulse-setup.exe latest.json --verify-tag \
+            gh release create "$GITHUB_REF_NAME" RL-Match-Pulse.msi RL-Match-Pulse-setup.exe latest.json --verify-tag \
               --title "RL Match Pulse $version" --notes-file novedades.md
           else
-            gh release create "v$version" RL-Match-Pulse-setup.exe latest.json --draft --target "$GITHUB_SHA" \
+            gh release create "v$version" RL-Match-Pulse.msi RL-Match-Pulse-setup.exe latest.json --draft --target "$GITHUB_SHA" \
               --title "RL Match Pulse $version" --notes "Novedades por escribir."
           fi

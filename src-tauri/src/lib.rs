@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use tauri::ipc::{Channel, Response};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::utils::config::BundleType;
+use tauri::utils::platform::bundle_type;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_updater::UpdaterExt;
@@ -151,11 +153,13 @@ fn backup_save(app: AppHandle, name: String, text: String) -> Result<PathBuf, St
 #[tauri::command]
 async fn update_install(app: AppHandle, on_progress: Channel<u64>) -> Result<(), String> {
   let handle = app.clone();
+  // Abrirla al acabar, cada instalador a su manera; y el setup.exe, sin volver a poner el acceso directo del escritorio.
+  let args: &[&str] = if bundle_type() == Some(BundleType::Msi) { &["AUTOLAUNCHAPP=True"] } else { &["/R", "/NS"] };
   let update = app
     .updater_builder()
     // Los argumentos los ponemos aquí: el plugin repetiría --minimized y no se vería la ventana.
     .restart_after_install(false)
-    .installer_args(["/R", "/NS"]) // abrirla al acabar, y no volver a poner el acceso directo del escritorio
+    .installer_args(args)
     .on_before_exit(move || {
       let _ = handle.save_window_state(WINDOW_STATE);
       handle.cleanup_before_exit();

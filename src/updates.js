@@ -5,7 +5,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 // Avisa de que hay una versión nueva en GitHub, y la instala si se pulsa Actualizar.
 export const REPO_URL = 'https://github.com/crazyro6/rl-match-pulse'
 export const KOFI_URL = 'https://ko-fi.com/roypara'
-export const DOWNLOAD_URL = `${REPO_URL}/releases/latest/download/RL-Match-Pulse-setup.exe`
+export const DOWNLOAD_URL = `${REPO_URL}/releases/latest/download/RL-Match-Pulse.msi`
 export const NEWS_URL = `${REPO_URL}/releases/latest`
 const API_URL = 'https://api.github.com/repos/crazyro6/rl-match-pulse/releases/latest'
 const KEY = 'rl-update' // { at, version, dismissed }: última consulta y versión a la que se dijo «ahora no»
