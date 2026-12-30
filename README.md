@@ -1,3 +1,5 @@
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rl-match-pulse/)
+
 # RL Match Pulse
 
 Your Rocket League match on your other screen: the score, every player's rank and your MMR, live.
