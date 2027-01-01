@@ -145,6 +145,32 @@ impl Painter {
           sink.Close()?;
           target.DrawGeometry(&path, &brush(target, *color, 1.0)?, *width, &self.round);
         }
+        Shape::Plate { x, y, w, h, cut, radius, mirrored, light, dark } => {
+          // As seen with the straight side on the left.
+          let at = |from_left: f32, down: f32| Vector2 { X: if *mirrored { x + w - from_left } else { x + from_left }, Y: y + down };
+          let corner = |point| D2D1_ARC_SEGMENT {
+            point,
+            size: D2D_SIZE_F { width: *radius, height: *radius },
+            rotationAngle: 0.0,
+            sweepDirection: if *mirrored { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_CLOCKWISE },
+            arcSize: D2D1_ARC_SIZE_SMALL,
+          };
+          let path = self.d2d.CreatePathGeometry()?;
+          let sink = path.Open()?;
+          sink.BeginFigure(at(*radius, 0.0), D2D1_FIGURE_BEGIN_FILLED);
+          sink.AddLines(&[at(*w, 0.0), at(w - cut, *h), at(*radius, *h)]);
+          if *radius > 0.0 {
+            sink.AddArc(&corner(at(0.0, h - radius)));
+            sink.AddLine(at(0.0, *radius));
+            sink.AddArc(&corner(at(*radius, 0.0)));
+          }
+          sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+          sink.Close()?;
+          let stops = [(0.08, *dark), (1.0, *light)].map(|(position, rgb)| D2D1_GRADIENT_STOP { position, color: color(rgb, 1.0) });
+          let stops = target.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
+          let glow = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: at((w - cut / 2.0) / 2.0, h / 2.0), gradientOriginOffset: Vector2::default(), radiusX: w * 0.72, radiusY: h * 0.72 };
+          target.FillGeometry(&path, &target.CreateRadialGradientBrush(&glow, None, &stops)?, None);
+        }
       }
       Ok(())
     }
@@ -296,6 +322,15 @@ mod tests {
       assert_eq!(at(image.w / 2, 1)[3], 204, "{kind}"); // el fondo
       assert!(image.pixels.chunks_exact(4).filter(|p| p[3] == 255).count() > 200, "{kind}"); // y algo encima
     }
+  }
+
+  #[test]
+  fn plates_take_the_color_of_their_team() {
+    let image = painter().paint(&sample("score", 0.0), 2.0).unwrap();
+    let at = |x: usize, y: usize| &image.pixels[(y * image.w + x) * 4..][..4]; // BGRA
+    let (left, right) = (at(4, image.h / 2), at(image.w - 5, image.h / 2));
+    assert!(left[0] > left[2] && left[3] == 255, "{left:?}");
+    assert!(right[2] > right[0] && right[3] == 255, "{right:?}");
   }
 
   #[test]
