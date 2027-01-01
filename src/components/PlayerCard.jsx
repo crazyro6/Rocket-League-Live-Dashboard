@@ -34,7 +34,7 @@ function PlayerCard({ player, profile, playlistId, isMe, onSelectMe, onProfile, 
 
   return (
     <article className={`pcard ${team} ${isMe ? 'me' : ''}`}>
-      {icon ? <img className="pcard-rank" src={icon} alt={tier} width="52" height="52" /> : <div className="pcard-rank empty" aria-hidden="true" />}
+      {icon ? <img className="pcard-rank" src={icon} alt={tier} width="62" height="62" /> : <div className="pcard-rank empty" aria-hidden="true" />}
       <div className="pcard-main">
         <div className="pcard-name">
           <span className="pcard-nametext" translate="no" title={player.Name}>{player.Name}</span>

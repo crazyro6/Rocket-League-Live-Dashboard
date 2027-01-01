@@ -57,12 +57,14 @@
 .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @container (max-width: 640px) { .teams { grid-template-columns: 1fr; } }
 .team { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.pcard { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
-.pcard.blue { border-left-color: var(--blue); }
-.pcard.orange { border-left-color: var(--orange); }
+/* The team is the slanted plate behind the rank, darker in the middle so that the icon stands out. */
+.pcard { --plate: 88px; position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: calc(var(--plate) - 20px) minmax(0, 1fr); gap: 12px 20px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px 12px 6px; }
+.pcard::before { content: ''; position: absolute; z-index: -1; inset: -1px auto -1px -1px; width: var(--plate); background: radial-gradient(circle at 44% 50%, var(--plate-dark) 10%, var(--plate-light) 115%); clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
+.pcard.blue { --plate-light: var(--blue); --plate-dark: #15387c; }
+.pcard.orange { --plate-light: #f0880c; --plate-dark: #7a3d05; }
 .pcard.me { background: var(--surface-2); box-shadow: 0 0 0 1px var(--accent), 0 0 24px rgba(45, 212, 191, 0.12); }
-.pcard-rank { width: 52px; height: 52px; object-fit: contain; }
-.pcard-rank.empty { border-radius: 50%; background: var(--surface-2); border: 1px dashed var(--border); }
+.pcard-rank { grid-row: 1 / 3; justify-self: center; width: 62px; height: 62px; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5)); }
+.pcard-rank.empty { width: 48px; height: 48px; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, 0.45); filter: none; }
 .pcard-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pcard-nametext { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-btn { border: 1px solid var(--border); background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
@@ -85,12 +87,12 @@ button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; curso
 .pcard-career { margin-top: 4px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 12px; }
 .boost { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
 .boost-fill { height: 100%; width: 100%; transform-origin: left; background: linear-gradient(90deg, #f97316, #fde047); transition: var(--boost); will-change: transform; }
-.pcard-stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1.35fr 1fr 1.25fr 1fr 1fr; gap: 4px; border-top: 1px solid var(--border); padding-top: 10px; }
+.pcard-stats { grid-column: 2; display: grid; grid-template-columns: 1.25fr 0.95fr 1.45fr 1.1fr 0.85fr; gap: 4px; border-top: 1px solid var(--border); padding-top: 10px; }
 .pstat { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .pstat b { font-family: Bahnschrift, 'DIN Alternate', system-ui, sans-serif; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .pstat.zero b { color: var(--muted); opacity: 0.55; }
 .pstat span { font-size: 12px; color: var(--muted); }
-@container (max-width: 720px) { .pcard-stats { gap: 2px; } .pstat b { font-size: 26px; } .pstat span { font-size: 11px; } }
+@container (max-width: 720px) { .pcard { --plate: 72px; column-gap: 16px; } .pcard-rank { width: 50px; height: 50px; } .pcard-stats { gap: 2px; } .pstat b { font-size: 26px; } .pstat span { font-size: 11px; } }
 
 /* --- Feed --- */
 .feed { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -159,8 +161,6 @@ button.pcard-link { border: 0; padding: 0; font: inherit; font-size: 12px; curso
   .tabs-slot { grid-column: 1 / -1; order: 3; }
   
   .scoreboard { padding: 12px 14px; }
-  .pcard { grid-template-columns: 44px minmax(0, 1fr); }
-  .pcard-rank { width: 44px; height: 44px; }
 }
 
 /* --- Demo mode --- */
