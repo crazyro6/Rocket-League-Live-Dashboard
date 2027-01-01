@@ -32,6 +32,9 @@ pub enum Shape {
   Text { text: String, x: f32, y: f32, font: Font, color: Color, align: Align },
   Icon { rank: u8, x: f32, y: f32, size: f32 },
   Line { points: Vec<(f32, f32)>, width: f32, color: Color },
+  // The team's plate, darker in the middle. Its right side is slanted, `cut` pixels shorter at the
+  // bottom; `mirrored`, the left one. radius: that of the two corners on the straight side.
+  Plate { x: f32, y: f32, w: f32, h: f32, cut: f32, radius: f32, mirrored: bool, light: Color, dark: Color },
 }
 
 pub struct Drawing {
@@ -48,8 +51,6 @@ pub const BACKGROUND: Color = 0x0b0e14;
 pub const RADIUS: f32 = 8.0;
 const TEXT: Color = 0xe6e9f0;
 const MUTED: Color = 0xa3adbf;
-const BLUE: Color = 0x3b82f6;
-const ORANGE: Color = 0xf59e0b;
 const GOOD: Color = 0x34d399;
 const BAD: Color = 0xf87171;
 const ACCENT: Color = 0x2dd4bf;
@@ -68,8 +69,9 @@ const SMALL: Font = font(Family::Text, 400, 12);
 const HEAD: Font = font(Family::Text, 400, 11);
 const CELL: Font = font(Family::Numbers, 600, 16);
 
-fn team_color(team: i64) -> Color {
-  if team == 0 { BLUE } else { ORANGE }
+// Light and dark, as in the player cards (App.css).
+fn plate_colors(team: i64) -> (Color, Color) {
+  if team == 0 { (0x3b82f6, 0x15387c) } else { (0xf0880c, 0x7a3d05) }
 }
 fn sign_color(n: i64) -> Color {
   match n {
@@ -142,7 +144,8 @@ impl Model {
 
 fn players(pen: &mut Pen, columns: &[String], rows: &[Row]) -> (f32, f32) {
   let icons = rows.iter().any(|r| r.icon.is_some());
-  let name_x = PAD + 6.0 + if icons { 42.0 } else { 0.0 };
+  let plate = if icons { 54.0 } else { 16.0 };
+  let name_x = plate + 8.0;
   let name_w = largest(rows.iter().map(|r| pen.width(&r.name, NAME).max(pen.width(&r.sub, SMALL)))).min(MAX_NAME);
   let mut end = name_x + name_w;
   let ends: Vec<f32> = columns.iter().enumerate().map(|(i, column)| {
@@ -163,9 +166,11 @@ fn players(pen: &mut Pen, columns: &[String], rows: &[Row]) -> (f32, f32) {
     }
     let mid = y + row_h / 2.0;
     let up = if r.boost.is_some() { 2.0 } else { 0.0 };
-    pen.rect(PAD - 4.0, y + 5.0, 3.0, row_h - 10.0, team_color(r.team));
+    let (light, dark) = plate_colors(r.team);
+    let cut = if icons { 8.0 } else { 6.0 };
+    pen.shapes.push(Shape::Plate { x: 0.0, y: y + 1.0, w: plate, h: row_h - 2.0, cut, radius: 0.0, mirrored: false, light, dark });
     if let Some(rank) = r.icon {
-      pen.shapes.push(Shape::Icon { rank, x: PAD + 6.0, y: mid - 17.0, size: 34.0 });
+      pen.shapes.push(Shape::Icon { rank, x: 8.0, y: mid - 17.0, size: 34.0 });
     }
     let name_y = if r.sub.is_empty() { mid - up } else { mid - 9.0 - up };
     pen.text_in(name_w, &r.name, name_x, name_y, NAME, if r.me { ACCENT } else { TEXT });
@@ -250,9 +255,14 @@ fn score(pen: &mut Pen, blue: &str, orange: &str, clock: Option<&str>) -> (f32, 
   const CLOCK: Font = font(Family::Numbers, 600, 20);
   let side = largest([24.0, pen.width(blue, BIG), pen.width(orange, BIG)]);
   let mid = clock.map_or(0.0, |clock| pen.width(clock, CLOCK).max(48.0));
-  let w = PAD * 2.0 + side * 2.0 + mid + 24.0;
-  pen.text(blue, PAD + side / 2.0, 25.0, BIG, BLUE, Align::Center);
+  const PLATE: f32 = 26.0;
+  let w = (PLATE + 10.0 + side) * 2.0 + mid + 24.0;
+  for (team, x) in [(0, 0.0), (1, w - PLATE)] {
+    let (light, dark) = plate_colors(team);
+    pen.shapes.push(Shape::Plate { x, y: 0.0, w: PLATE, h: 48.0, cut: 9.0, radius: RADIUS, mirrored: team == 1, light, dark });
+  }
+  pen.text(blue, PLATE + 10.0 + side / 2.0, 25.0, BIG, TEXT, Align::Center);
   pen.text(clock.unwrap_or("–"), w / 2.0, 25.0, CLOCK, if clock.is_some() { TEXT } else { MUTED }, Align::Center);
-  pen.text(orange, w - PAD - side / 2.0, 25.0, BIG, ORANGE, Align::Center);
+  pen.text(orange, w - PLATE - 10.0 - side / 2.0, 25.0, BIG, TEXT, Align::Center);
   (w, 48.0)
 }
