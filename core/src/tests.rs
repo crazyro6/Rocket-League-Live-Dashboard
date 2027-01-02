@@ -413,6 +413,11 @@ fn everything_fits_in_its_element() {
         let (left, right) = match shape {
           Shape::Rect { x, w, .. } => (*x, x + w),
           Shape::Icon { x, size, .. } => (*x, x + size),
+          // The plates do reach the edge.
+          Shape::Plate { x, w, .. } => {
+            assert!(*x >= 0.0 && x + w <= drawing.w, "{kind} {fields:?}: {shape:?} in {}", drawing.w);
+            continue;
+          }
           Shape::Line { points, .. } => (points[0].0, points.last().unwrap().0),
           Shape::Text { text, x, font, align, .. } => {
             let w = Mono.width(text, *font);
