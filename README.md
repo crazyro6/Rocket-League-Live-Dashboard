@@ -15,7 +15,7 @@
 [![MIT licence](https://img.shields.io/badge/licence-MIT-lightgrey)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rl-match-pulse/)
 
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-2f80ed?style=for-the-badge)](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-2f80ed?style=for-the-badge)](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse.msi)
 
 [Website and demo](https://roypara.com/en/pulse/) · [Release notes](https://github.com/crazyro6/rl-match-pulse/releases) · [Report a bug](https://github.com/crazyro6/rl-match-pulse/issues/new/choose)
 
@@ -168,7 +168,7 @@ Built with [Tauri](https://tauri.app): Rust and React. You need Node.js 24, Rust
 | `npm run dev` | Opens the app with hot reload |
 | `npm test` and `npm run lint` | JavaScript tests and ESLint |
 | `cargo test --lib` (in `src-tauri/`) | The app's Rust tests; `core/`, `prime/` and `server/` have their own, with `cargo test` |
-| `npm run app` | Installer, in `src-tauri/target/release/bundle/nsis/` |
+| `npm run app` | Installers, in `src-tauri/target/release/bundle/` |
 
 To try a build without clashing with the installed app, give it another identity:
 `npx tauri build --no-bundle --config '{"identifier":"com.rlmatchpulse.test"}'`
@@ -218,10 +218,13 @@ without a window.
 
 1. Change the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
 2. With the change in `main`, create the tag with the release notes as its message and push it:
-   `git tag -a vX.Y.Z -F novedades.md && git push origin vX.Y.Z`. GitHub builds the installer, tests it
-   and publishes the release, with the file named exactly `RL-Match-Pulse-setup.exe`: the website and the
-   app's update notice link to that name. To see it as a draft first, without a tag:
-   **Actions → Instalador → Run workflow**.
+   `git tag -a vX.Y.Z -F novedades.md && git push origin vX.Y.Z`. GitHub builds the installers, tests
+   the app and publishes the release, with `RL-Match-Pulse.msi` (the download) and
+   `RL-Match-Pulse-setup.exe`, named exactly like that: the website and the app link to those names.
+   To see it as a draft first, without a tag: **Actions → Instalador → Run workflow**.
+
+   The setup is only there to update the apps that were installed with it. Antivirus engines wrongly flag
+   it far more often than the MSI, even though the program inside is the same.
 
    The release also includes `latest.json`, which the app updates from. It is signed with the
    `TAURI_SIGNING_PRIVATE_KEY` secret, which pairs with `pubkey` in `tauri.conf.json`. **If that key is

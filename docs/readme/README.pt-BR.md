@@ -14,7 +14,7 @@
 [![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#instalação)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey)](../../LICENSE)
 
-[![Baixar para Windows](https://img.shields.io/badge/Baixar_para_Windows-2f80ed?style=for-the-badge)](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)
+[![Baixar para Windows](https://img.shields.io/badge/Baixar_para_Windows-2f80ed?style=for-the-badge)](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse.msi)
 
 [Site e demo](https://roypara.com/en/pulse/) · [Notas das versões](https://github.com/crazyro6/rl-match-pulse/releases) · [Relatar um problema](https://github.com/crazyro6/rl-match-pulse/issues/new/choose)
 
