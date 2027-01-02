@@ -1,0 +1,34 @@
+name: Bug report
+description: Something doesn't work / Algo no funciona
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. Puedes escribir en español.
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect and what did you get instead?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: App version
+      description: Settings → About
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10]
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options: [Match, Profile, History, Settings, Overlay, Tray / background, Install / update]
+  - type: textarea
+    attributes:
+      label: Screenshots or logs
+      description: Never paste your Prime token. / No pegues nunca tu token de Prime.
