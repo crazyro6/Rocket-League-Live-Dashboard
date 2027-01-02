@@ -1,0 +1,4 @@
+contact_links:
+  - name: Installation and troubleshooting / Instalación y problemas
+    url: https://github.com/crazyro6/rl-match-pulse#if-something-doesnt-work
+    about: Check the common problems first. / Mira primero los problemas habituales.

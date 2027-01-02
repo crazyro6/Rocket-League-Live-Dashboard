@@ -37,3 +37,6 @@ tracker-cache.json
 
 # Understand-Anything knowledge graph (generado)
 .ua/
+
+# Vídeos de lanzamiento (generados con /brag)
+brag-output*/
