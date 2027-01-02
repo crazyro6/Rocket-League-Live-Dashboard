@@ -1,13 +1,27 @@
-[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rl-match-pulse/)
+<div align="center">
+
+<img src="public/logo.svg" width="96" height="96" alt="">
 
 # RL Match Pulse
 
-Your Rocket League match on your other screen: the score, every player's rank and your MMR, live.
-Free Windows app, in English and Spanish.
+**Your Rocket League match on your other screen: the score, every player's rank and your MMR, live.**
 
-**[Download](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)** ·
-[Website and demo](https://roypara.com/en/pulse/) · [Español](https://roypara.com/pulse/) ·
-[Release notes](https://github.com/crazyro6/rl-match-pulse/releases)
+<!-- languages -->
+**English** · [Español](docs/readme/README.es.md) · [Português](docs/readme/README.pt-BR.md) · [Français](docs/readme/README.fr.md) · [Deutsch](docs/readme/README.de.md)
+
+[![Latest release](https://img.shields.io/github/v/release/crazyro6/rl-match-pulse?label=release&color=2f80ed)](https://github.com/crazyro6/rl-match-pulse/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/crazyro6/rl-match-pulse/total?color=2ea44f)](https://github.com/crazyro6/rl-match-pulse/releases)
+[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#install)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-lightgrey)](LICENSE)
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rl-match-pulse/)
+
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-2f80ed?style=for-the-badge)](https://github.com/crazyro6/rl-match-pulse/releases/latest/download/RL-Match-Pulse-setup.exe)
+
+[Website and demo](https://roypara.com/en/pulse/) · [Release notes](https://github.com/crazyro6/rl-match-pulse/releases) · [Report a bug](https://github.com/crazyro6/rl-match-pulse/issues/new/choose)
+
+</div>
+
+Free Windows app, in English and Spanish.
 
 ![A live 2v2 match](.github/capturas/partida.png)
 
@@ -217,6 +231,11 @@ without a window.
 
 The first version, a local website with Node, is in the history, in commit
 [`f7c6749`](https://github.com/crazyro6/rl-match-pulse/tree/f7c674964c6ad2619b260286af34e793e2df0112).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome, in English or Spanish. See
+[CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Support the project
 
